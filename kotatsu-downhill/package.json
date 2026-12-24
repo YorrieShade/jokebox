@@ -1,0 +1,15 @@
+{
+  "name": "kotatsu-downhill",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "こたつに入ったまま、雪山や坂の街を滑り降りるゲーム",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test/sim.mjs 20"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.188.0"
+  }
+}

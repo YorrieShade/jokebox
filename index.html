@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>jokebox</title>
+<meta name="description" content="小ネタ系ブラウザゲームの置き場。">
+<style>
+  :root { color-scheme: light; --ink: #2b2430; --soft: #6f6473; --paper: #f7f0e6; --card: #fffaf2; --line: #e2d5c3; --red: #b3261e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.7 system-ui, "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: clamp(28px, 7vw, 72px) 20px 64px; }
+  h1 { margin: 0; font-size: clamp(2.4rem, 8vw, 4rem); line-height: 1.1; letter-spacing: -.02em; }
+  .lead { margin: .5rem 0 2.2rem; color: var(--soft); }
+  .games { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 24px; margin: 0; padding: 0; list-style: none; }
+  .games a { display: block; height: 100%; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: inherit; text-decoration: none; transition: border-color .15s, transform .15s; }
+  .games a:hover { border-color: var(--red); transform: translateY(-2px); }
+  .games a:focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
+  .games img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+  .games div { padding: 16px 18px 20px; }
+  .games h2 { margin: 0 0 .25rem; font-size: 1.25rem; line-height: 1.4; }
+  .games p { margin: 0; color: var(--soft); font-size: .95rem; }
+  @media (prefers-reduced-motion: reduce) { .games a { transition: none; } .games a:hover { transform: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>jokebox</h1>
+  <p class="lead">小ネタ系ブラウザゲームの置き場。</p>
+  <ul class="games">
+    <li><a href="kotatsu-downhill/">
+      <img src="kotatsu-downhill/thumb.jpg" width="960" height="540" alt="こたつに入った人と猫が、鳥居の並ぶ雪の斜面を滑り降りている">
+      <div>
+        <h2>こたつダウンヒル</h2>
+        <p>こたつに入ったまま、雪山や坂の街を滑り降りる。みかんは落とさずに。</p>
+      </div>
+    </a></li>
+  </ul>
+</main>
+</body>
+</html>
