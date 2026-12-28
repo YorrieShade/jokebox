@@ -8,6 +8,8 @@ export const SUN_COL = new THREE.Color(1.0, 0.64, 0.35);
 export const TSUN = new THREE.Vector3(Math.sin(0.33) * Math.cos(0.10), Math.sin(0.10), -Math.cos(0.33) * Math.cos(0.10)).normalize();
 // 百貨店は、天井の明かり。真上から、少し手前へ
 export const CEIL = new THREE.Vector3(0.28, 1, 0.42).normalize();
+// 川は冬の朝。日は、進む先のやや左から低く差す
+export const RSUN = new THREE.Vector3(Math.sin(-0.47) * Math.cos(0.285), Math.sin(0.285), -Math.cos(-0.47) * Math.cos(0.285)).normalize();
 export const U = {
   uLamp: { value: new THREE.Vector3() },                       // こたつの所にとどく、街の明かり
   uLight: { value: null }, uLightRect: { value: new THREE.Vector4(-80, 60, 150, 910) }, // 街の明かりを地面に焼いた地図: x0, z0(手前), 幅, 奥行き
@@ -22,7 +24,7 @@ export const U = {
 };
 export const v3 = (v) => `vec3(${v.x.toFixed(5)},${v.y.toFixed(5)},${v.z.toFixed(5)})`;
 
-// こたつ・人・雪けむりは全コースで使い回す。街なら TOWN、百貨店なら STORE を材質に立てて、光の向きと色を切り替える
+// こたつ・人・雪けむりは全コースで使い回す。街なら TOWN、百貨店なら STORE、川なら RIVER を材質に立てて、光の向きと色を切り替える
 export const LIGHT = `
 #ifndef SUN_DIR
 #ifdef TOWN
@@ -31,14 +33,17 @@ export const LIGHT = `
 #elif defined(STORE)
 #define SUN_DIR ${v3(CEIL)}
 #define SUN_RGB vec3(0.34,0.28,0.21)
+#elif defined(RIVER)
+#define SUN_DIR ${v3(RSUN)}
+#define SUN_RGB vec3(1.0,0.80,0.56)
 #else
 #define SUN_DIR ${v3(SUN)}
 #define SUN_RGB ${v3(new THREE.Vector3(SUN_COL.r, SUN_COL.g, SUN_COL.b))}
 #endif
 #endif
 `;
-const FLAG = { town: 'TOWN', depart: 'STORE' };
-export const setPlace = (root, id) => root.traverse((o) => { for (const m of o.material ? [].concat(o.material) : []) { const f = FLAG[id], h = m.defines?.TOWN ? 'TOWN' : m.defines?.STORE ? 'STORE' : undefined; if (h === f) continue; m.defines = { ...(m.defines || {}) }; if (h) delete m.defines[h]; if (f) m.defines[f] = 1; m.needsUpdate = true; } });
+const FLAG = { town: 'TOWN', depart: 'STORE', river: 'RIVER' };
+export const setPlace = (root, id) => root.traverse((o) => { for (const m of o.material ? [].concat(o.material) : []) { const f = FLAG[id], h = Object.values(FLAG).find((x) => m.defines?.[x]); if (h === f) continue; m.defines = { ...(m.defines || {}) }; if (h) delete m.defines[h]; if (f) m.defines[f] = 1; m.needsUpdate = true; } });
 
 // 空気のかすみ: 太陽の方向ほど金色に、反対側ほど青く
 export const AIR = LIGHT + /* glsl */`
@@ -57,6 +62,18 @@ vec3 applyAir(vec3 col, vec3 vp, mat4 vm, float dens){
 #elif defined(STORE)
 vec3 airColor(vec3 dir){ return vec3(0.40,0.32,0.24); }
 vec3 applyAir(vec3 col, vec3 vp, mat4 vm, float dens){ return mix(col, airColor(vp), 1.0-exp(-pow(length(vp)*0.0024,1.25))); }
+#elif defined(RIVER)
+vec3 airColor(vec3 dir){ // 朝もや: 日の方は白い金色、反対側は青い
+  float s = max(dot(dir, SUN_DIR), 0.0);
+  vec3 c = mix(vec3(0.30,0.42,0.60), vec3(0.56,0.60,0.66), smoothstep(-0.3,0.95,s));
+  c += vec3(1.0,0.76,0.46)*(0.40*pow(s,5.0)+0.75*pow(s,34.0));
+  return c*(1.0-0.22*smoothstep(0.0,0.5,dir.y));
+}
+vec3 applyAir(vec3 col, vec3 vp, mat4 vm, float dens){
+  float dist = length(vp); vec3 dir = (vec4(vp/dist,0.0)*vm).xyz; float s = max(dot(dir, SUN_DIR), 0.0);
+  float f = 1.0-exp(-pow(dist*dens*(1.0+0.8*pow(s,6.0)),1.05));
+  return mix(col, airColor(dir), f*0.94);
+}
 #else
 vec3 airColor(vec3 dir){
   float s = max(dot(dir, ${v3(SUN)}), 0.0);

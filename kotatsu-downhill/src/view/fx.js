@@ -27,6 +27,8 @@ export class Fx {
           gl_FragColor=vec4(mix(amb+sun, vec3(0.42,0.44,0.52), vB.z), a);
           #elif defined(STORE)
           gl_FragColor=vec4(mix((vec3(0.10,0.11,0.15)+uLamp*1.5)*(0.75+0.5*c.r), vec3(0.62,0.58,0.54), vB.z), a);
+          #elif defined(RIVER)
+          gl_FragColor=vec4(mix(vec3(0.40,0.52,0.66)*(0.75+0.5*c.r)+vec3(1.0,0.80,0.56)*(0.75+0.5*c.r)*(0.35+2.0*pow(s,3.0)+3.6*pow(s,14.0))*mix(0.30,1.0,uSunVis), vec3(0.82,0.88,0.95), vB.z), a);
           #else
           gl_FragColor=vec4(mix(amb+sun*mix(0.35,1.0,uSunVis), vec3(0.8,0.85,0.95), vB.z), a);
           #endif
@@ -50,12 +52,14 @@ export class Fx {
         gl_FragColor=vec4((vec3(0.24,0.28,0.42)+vec3(0.8,0.4,0.25)*pow(s,8.0))*a*vA,1.0);
         #elif defined(STORE)
         gl_FragColor=vec4(vec3(0.42,0.42,0.50)*a*vA,1.0);
+        #elif defined(RIVER)
+        gl_FragColor=vec4((vec3(0.20,0.27,0.36)+vec3(1.0,0.84,0.60)*(0.5+7.0*pow(s,6.0)))*a*vA,1.0);
         #else
         gl_FragColor=vec4((vec3(0.35,0.42,0.6)+vec3(1.0,0.6,0.3)*(0.8+9.0*pow(s,6.0)))*a*vA,1.0);
         #endif
       }` });
     const fl = new THREE.Mesh(fg, this.flakeM); fl.frustumCulled = false; fl.renderOrder = 21; this.group.add(fl);
-    this.acc = 0; this.st = 0; this.w = [0, 0, 0]; this.out = 1; // out: 雪の上か（建物の中では、雪けむりが立たない）
+    this.acc = 0; this.st = 0; this.w = [0, 0, 0]; this.out = 1; this.cold = false; // out: 雪の上か（建物の中では、雪けむりが立たない）。cold: 雪けむりは無くても、息は白い
   }
   reset() { for (const q of this.p) q.a = 0; }
   spawn(x, y, z, vx, vy, vz, size, grow, life, op, col = 0, grav = 1) {
@@ -88,7 +92,7 @@ export class Fx {
     // 湯気と白い息
     this.st += dt;
     if (cup && this.st > 0.09) { this.st = 0; if (sp < 9) this.spawn(cup[0], cup[1], cup[2], v[0] * 0.95 + (R() - 0.5) * 0.05, v[1] * 0.95 + 0.16, v[2] * 0.95, 0.022, 0.09, 1.3, 0.13, 0.35, -0.02);
-      const b = (U.uTime.value * 0.30) % 1; if (mouth && this.out > 0.5 && b < 0.26 && sp < 14) this.spawn(mouth[0], mouth[1], mouth[2], v[0] * 0.92 + mouth[3] * 0.4, v[1] * 0.92 + 0.05, v[2] * 0.92 + mouth[5] * 0.4, 0.03, 0.30, 1.2, 0.16, 0.3, -0.01); }
+      const b = (U.uTime.value * 0.30) % 1; if (mouth && (this.out > 0.5 || this.cold) && b < 0.26 && sp < 14) this.spawn(mouth[0], mouth[1], mouth[2], v[0] * 0.92 + mouth[3] * 0.4, v[1] * 0.92 + 0.05, v[2] * 0.92 + mouth[5] * 0.4, 0.03, 0.30, 1.2, 0.16, 0.3, -0.01); }
     const A = this.A.array, B = this.B.array;
     for (let i = 0; i < this.max; i++) {
       const q = this.p[i], j = i * 4; if (q.a <= 0) { B[j] = 0; continue; }

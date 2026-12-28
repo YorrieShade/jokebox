@@ -29,7 +29,7 @@ export class Sim {
     this.reset();
   }
   reset() {
-    const c = this.c; this.lane = 0; this.rum = 0; this.rph = 0; this.scrape = 0; this.wallCool = 0; this.walls = 0; this.far = 0; this.farT = 0; // lane 1 = 街の小路
+    const c = this.c; this.lane = 0; this.rum = 0; this.rph = 0; this.scrape = 0; this.ice = c.iceAt ? c.iceAt(c.cx(0), 0) : 0; this.wallCool = 0; this.walls = 0; this.far = 0; this.farT = 0; // lane 1 = 街の小路。ice: 川の、足もとの氷ぐあい（0 = 水、1 = 氷）
     this.state = 'ready';           // ready → run → finish → stop
     this.t = 0; this.clock = 0; this.countdown = 0;
     this.p = [c.cx(0), 0, 0]; this.p[1] = c.height(this.p[0], 0);
@@ -115,7 +115,7 @@ export class Sim {
     this.steer = damp(this.steer, want, Math.abs(want) > Math.abs(this.steer) ? O.steerIn : O.steerOut, dt);
     this.brace = damp(this.brace, run && inp.brake ? 1 : run ? (this.flip ? (this.flipDir ? Math.max(O.flipBrace, O.airBrace) : O.fallBrace) : this.air && this.airT > 0.1 ? O.airBrace : 0) : 0.8, 11, dt);
     this.tuck = damp(this.tuck, run && inp.tuck && !inp.brake ? 1 : 0, 6, dt);
-    const d = -p[2];
+    const d = -p[2]; if (c.iceAt) this.ice = damp(this.ice, c.iceAt(p[0], d), 16, dt);
     let sp = Math.hypot(v[0], v[1], v[2]);
 
     // 向き
@@ -160,22 +160,22 @@ export class Sim {
       const S = [F[1] * n[2] - F[2] * n[1], F[2] * n[0] - F[0] * n[2], F[0] * n[1] - F[1] * n[0]];
       let vf = v[0] * F[0] + v[1] * F[1] + v[2] * F[2], vs = v[0] * S[0] + v[1] * S[1] + v[2] * S[2];
       this.slip = vs;
-      const grip = run ? 5.2 : 1.6;
-      const dvs = clamp(-vs * grip * dt, -O.grip * dt, O.grip * dt);
+      const ig = c.iceAt ? lerp(1, 0.40, this.ice) : 1, grip = (run ? 5.2 : 1.6) * ig;                                    // 川: 氷の上では、横に流れやすい
+      const dvs = clamp(-vs * grip * dt, -O.grip * ig * dt, O.grip * ig * dt);
       const e0 = vf * vf + vs * vs;
       vs += dvs;
       if (vf > 0 && run) vf = Math.sqrt(Math.max(0, lerp(vf * vf, e0 - vs * vs, c.keep ?? 0.62)));   // 曲がっても勢いを残す
       const soft = c.limits ? 0 : smooth(w - 1, w + 5, Math.abs(off));
-      const mu = (c.mu ?? 0.035) + 0.12 * soft + 0.012 * Math.abs(vs) * 0.3;
+      const mu = (c.iceAt ? lerp(0.048, 0.014, this.ice) : c.mu ?? 0.035) + 0.12 * soft + 0.012 * Math.abs(vs) * 0.3;
       let dec = mu * G * n[1] + lerp(O.drag, 0.0019, this.tuck) * vf * vf;
-      if (soft > 0) dec += 0.0045 * soft * vf * vf;
+      if (soft > 0) dec += 0.0045 * soft * vf * vf; if (c.iceAt) dec += 0.0005 * (1 - this.ice) * vf * vf;                 // 水は重く、氷は軽い
       this.brakeAmt = damp(this.brakeAmt, run && inp.brake ? 1 : 0, 9, dt);
       dec += this.brakeAmt * (0.9 + 0.115 * Math.abs(vf));
-      if (!run) dec = Math.max(dec, this.stopA || 6) + Math.max(0, -n[2]) * G * 0.9;
+      if (!run) dec = Math.max(this.c.glide ? 0 : dec, this.stopA || 6) + Math.max(0, -n[2]) * G * 0.9;
       vf -= Math.sign(vf) * Math.min(Math.abs(vf), dec * dt);
       if (!run) vs -= Math.sign(vs) * Math.min(Math.abs(vs), dec * dt);
       if (run && vf < 4) vf += 3.2 * dt * (1 - vf / 4);
-      if (run && c.push && !inp.brake && vf < c.push) vf += 3.0 * dt * (1 - vf / c.push) * (O.soft ? 1.25 : 1);      // 街: 遅くなりすぎたら、坂がそっと押す
+      if (run && c.push && !inp.brake && vf < c.push) vf += (c.shove ?? 3.0) * dt * (1 - vf / c.push) * (O.soft ? 1.25 : 1);      // 街: 遅くなりすぎたら、坂がそっと押す
       v[0] = F[0] * vf + S[0] * vs + n[0] * up; v[1] = F[1] * vf + S[1] * vs + n[1] * up; v[2] = F[2] * vf + S[2] * vs + n[2] * up;
     } else {
       this.slip = 0;
@@ -310,7 +310,8 @@ export class Sim {
       const wp = 15, z = 0.5;
       const lean = clamp(this.yawRate * this.speed * 0.0145, -0.3, 0.3);
       this.bank = damp(this.bank, lean, 9, dt);
-      const tp = this.groundPitch() + (run ? this.brakeAmt * 0.05 : 0), tr = this.groundRoll() + this.bank;
+      let tp = this.groundPitch() + (run ? this.brakeAmt * 0.05 : 0), tr = this.groundRoll() + this.bank;
+      if (this.c.iceAt) { const w = (1 - this.ice) * (0.55 + 0.9 * this.c.rapid(-this.p[2])), t = this.clock; tp += w * (0.026 * Math.sin(t * 5.3) + 0.018 * Math.sin(t * 8.9 + 1)); tr += w * (0.034 * Math.sin(t * 3.7 + 2) + 0.014 * Math.sin(t * 7.1)); this.sv += w * 1.5 * Math.sin(t * 6.1 + 0.5) * dt * 10 * 0.35; } // 川: 浮いているので、ゆったり揺れる
       this.pv += (wp * wp * (tp - this.pitch) - 2 * z * wp * this.pv) * dt;
       this.rv += (wp * wp * (tr - this.roll) - 2 * z * wp * this.rv) * dt;
     } else {
@@ -354,7 +355,7 @@ export class Sim {
   }
   // 石だたみの細かいゆれと、階段のガタガタ。rum: 強さ、rph: 何個めの石（段）か
   rumble(dt, d, sp) {
-    const q = this.c.rough(d, this.lane), on = this.air || this.state !== 'run' && this.state !== 'finish' ? 0 : q[0] * smooth(1.5, 13, sp), a = this.rph;
+    const q = this.c.rough(d, this.lane, this.ice), on = this.air || this.state !== 'run' && this.state !== 'finish' ? 0 : q[0] * smooth(1.5, 13, sp), a = this.rph;
     this.rum = damp(this.rum, on, 16, dt); this.rph += sp * dt / q[1];
     if (q[2] && on > 0.2 && Math.floor(this.rph) !== Math.floor(a)) { const k = Math.floor(this.rph) & 1 ? 1 : -1, O2 = this.o.soft; this.sv -= 0.34 * on; this.pv += 0.20 * k * on; this.rv += 0.13 * on * (Math.floor(this.rph / 2) & 1 ? 1 : -1); this.jolt = Math.max(this.jolt, 0.22 * on); for (const m of this.mikans.list) if (m.st === 0 && !m.a) { const e = (O2 ? 0.30 : 0.18) * on * (1 - 0.8 * this.brace) * this.c.clatter, h = (m.i * 5 + Math.floor(this.rph) * 3) % 7 / 3 - 1; m.v[0] += h * e; m.v[1] += e * 1.4; m.v[2] += (1 - Math.abs(h)) * e * 0.8; }
       this.emit('step', { v: sp, k: on }); }
@@ -372,7 +373,7 @@ export class Sim {
       if (d2 > R * R) continue; this.passed.add(o);
       if (o.type === 'rock' && p[1] > o.y + o.s * 0.95) continue; if (o.h && p[1] > o.y + o.h) continue;
       const l = Math.sqrt(d2) || 0.01; let nx = dx / l, nz = dz / l, push = R - l;
-      if (this.c.limits) { // 街: 道ばたの物は、いつも道のまんなかの側へ逃がす（縁石とのあいだに挟まらない）
+      if (this.c.limits && !o.mid) { // 街: 道ばたの物は、いつも道のまんなかの側へ逃がす（縁石とのあいだに挟まらない）
         const t = this.heading(d), s = o.x > this.cx(o.d) ? -1 : 1, tx = s * Math.cos(t), tz = s * Math.sin(t); if (nx * tx + nz * tz < 0.4) { nx = tx; nz = tz; push = Math.min(R, 0.02 + 8 * dt); }
       }
       p[0] += nx * push; p[2] += nz * push;
@@ -421,7 +422,7 @@ export class Sim {
     }
     if (this.state === 'run' && d >= this.c.finish) {
       this.state = 'finish'; this.stopDir = this.p[0] - this.cx(d) > 0 ? -1 : 1;
-      this.stopA = (this.speed * this.speed) / (2 * 40);
+      this.stopA = (this.speed * this.speed) / (2 * (this.c.glide ?? 40));
       this.left = this.mikans.left;
       this.result = { time: this.t, left: this.left, vmax: this.vmax, gates: this.gatesPassed, nGates: g.length, hits: this.hits, air: this.maxAir };
       Object.assign(this.result, { tricks: this.tricks.slice(), trickScore: this.trickScore, nears: this.nears, level: this.level });
@@ -459,7 +460,10 @@ export class Sim {
       if (o.rest) continue;
       const { p, v } = o;
       v[1] -= G * dt; p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt;
-      const g = this.c.height(p[0], p[2]) + MR * 0.55;
+      const g = this.c.height(p[0], p[2]) + MR * 0.55, fl = this.c.flow ? this.c.flow(p[0], -p[2]) : 0;
+      if (fl && p[1] < g) { // 川: 水に落ちたみかんは、浮いて流れていく
+        if (v[1] < -1.2) this.emit('plop', { x: p[0], y: p[1], z: p[2], v: -v[1] }); const a = this.c.th(-p[2]), k = 1 - Math.exp(-2.6 * dt); p[1] = g - 0.012; v[1] = Math.max(0, v[1]) * 0.2; v[0] += (Math.sin(a) * fl - v[0]) * k; v[2] += (-Math.cos(a) * fl - v[2]) * k; o.w[0] = Math.sin(this.clock * 1.3 + o.m.i) * 1.2; o.w[2] = Math.cos(this.clock * 1.1 + o.m.i) * 1.2; turn(o.q, o.w, dt); continue;
+      }
       if (p[1] < g) {
         this.c.normal(p[0], p[2], n);
         const vn = v[0] * n[0] + v[1] * n[1] + v[2] * n[2];

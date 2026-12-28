@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>こたつダウンヒル</title><meta name="description" content="こたつダウンヒル。こたつに入ったまま夕方の雪山や、夕暮れの坂の街、閉店まぎわの百貨店を滑り降りる3Dブラウザゲーム。みかんを落とさずゴールをめざし、ジャンプではこたつごと、ひねりも宙返りも。街では提灯に灯をともし、百貨店では屋上から大階段を跳んで、坂下の玄関まで売り場を通り抜ける。得点に応じてキツネが集まる。標準と本気の2段階。Kotatsu downhill, a playable 3D sled racing game with three courses (a snowy mountain, a hillside harbor town at dusk and an old department store at closing time), tangerines, spins and somersaults, foxes and a sleeping cat.">
+<title>こたつダウンヒル</title><meta name="description" content="こたつダウンヒル。こたつに入ったまま夕方の雪山や、夕暮れの坂の街、閉店まぎわの百貨店、朝の凍りかけた川を滑り降りる3Dブラウザゲーム。みかんを落とさずゴールをめざし、ジャンプではこたつごと、ひねりも宙返りも。街では提灯に灯をともし、百貨店では屋上から大階段を跳んで、坂下の玄関まで売り場を通り抜ける。川では水しぶきと氷のかけらを上げて、四つの滝を跳ぶ。得点に応じてキツネが集まる。標準と本気の2段階。Kotatsu downhill, a playable 3D sled racing game with four courses (a snowy mountain, a hillside harbor town at dusk, an old department store at closing time and a half-frozen river at dawn), tangerines, spins and somersaults, foxes and a sleeping cat.">
 <style>/*CSS*/</style>
 </head>
 <body data-mode="load">
@@ -29,7 +29,7 @@
   <p class="lead">標高二二四〇米。足元は暖かい。</p>
   <div class="how">
     <p class="goal"><i></i><i></i><i></i><span id="goalword">天板のみかん12個を落とさず、ふもとまで</span></p>
-    <div class="start"><button id="go" type="button">滑り出す</button><div class="pick"><div class="lv cs" role="group" aria-label="コース"><button type="button" data-course="snow" aria-pressed="true">雪山</button><button type="button" data-course="town" aria-pressed="false">坂の街</button><button type="button" data-course="depart" aria-pressed="false">百貨店</button></div><div class="lv" role="group" aria-label="難しさ"><button type="button" data-level="normal" aria-pressed="true">標準</button><button type="button" data-level="hard" aria-pressed="false">本気</button></div></div></div>
+    <div class="start"><button id="go" type="button">滑り出す</button><div class="pick"><div class="lv cs" role="group" aria-label="コース"><button type="button" data-course="snow" aria-pressed="true">雪山</button><button type="button" data-course="town" aria-pressed="false">坂の街</button><button type="button" data-course="depart" aria-pressed="false">百貨店</button><button type="button" data-course="river" aria-pressed="false">川下り</button></div><div class="lv" role="group" aria-label="難しさ"><button type="button" data-level="normal" aria-pressed="true">標準</button><button type="button" data-level="hard" aria-pressed="false">本気</button></div></div></div>
     <dl class="pc"><dt>← →</dt><dd>曲がる</dd><dt>↑</dt><dd>伏せて加速</dd><dt>スペース</dt><dd>踏んばる（みかんを抱えて減速）</dd><dt>空中で ← →</dt><dd>こたつごと、ひねる</dd><dt>空中で ↑ ↓</dt><dd>こたつごと宙返り（前・後ろ）</dd><dt>R / M / C</dt><dd>やり直し / 音 / コース</dd></dl>
     <dl class="sp"><dt>画面の左右</dt><dd>押した方へ曲がる（空中ではひねる）</dd><dt>両側を押す</dt><dd>踏んばる（みかんを抱える）</dd><dt>伏せる</dt><dd>加速（空中では前まわり）</dd><dt>空中ではじく</dt><dd>上へ前まわり、下へ後ろまわり</dd></dl>
   </div>
@@ -39,7 +39,7 @@
   <div class="row big"><div><small>残ったみかん</small><b id="r-left"></b></div><div><small>タイム</small><b id="r-time"></b></div></div>
   <div class="row"><div><small>最高速度</small><b id="r-vmax"></b></div><div><small id="gateword">旗門</small><b id="r-gate"></b></div><div><small>技</small><b id="r-trick"></b></div></div>
   <div class="row fx"><div><small>得点</small><b id="r-score"></b><em id="r-best"></em></div><div><small>集まったキツネ</small><b id="r-fox">0</b><em id="r-next"></em></div></div>
-  <div class="start"><button id="again" type="button">もう一度滑る<kbd>R</kbd></button><div class="pick"><div class="lv cs" role="group" aria-label="コース"><button type="button" data-course="snow" aria-pressed="true">雪山</button><button type="button" data-course="town" aria-pressed="false">坂の街</button><button type="button" data-course="depart" aria-pressed="false">百貨店</button></div><div class="lv" role="group" aria-label="難しさ"><button type="button" data-level="normal" aria-pressed="true">標準</button><button type="button" data-level="hard" aria-pressed="false">本気</button></div></div></div>
+  <div class="start"><button id="again" type="button">もう一度滑る<kbd>R</kbd></button><div class="pick"><div class="lv cs" role="group" aria-label="コース"><button type="button" data-course="snow" aria-pressed="true">雪山</button><button type="button" data-course="town" aria-pressed="false">坂の街</button><button type="button" data-course="depart" aria-pressed="false">百貨店</button><button type="button" data-course="river" aria-pressed="false">川下り</button></div><div class="lv" role="group" aria-label="難しさ"><button type="button" data-level="normal" aria-pressed="true">標準</button><button type="button" data-level="hard" aria-pressed="false">本気</button></div></div></div>
 </div>
 <button id="snd" type="button" aria-label="音の入り切り"><i></i></button>
 <div id="load"><span>雪を敷いています</span></div>

@@ -1,6 +1,6 @@
 // こたつダウンヒル: 組み立てと進行
 import * as THREE from 'three';
-import { U, SUN, SUN_COL, setPlace } from './view/common.js';
+import { U, SUN, SUN_COL, RSUN, setPlace } from './view/common.js';
 import { makeSnow, makeCloudNoise } from './view/textures.js';
 import { buildTerrain, Trail, snowMaterial } from './view/snow.js';
 import { buildSky, buildMountains, buildCloudSea } from './view/sky.js';
@@ -19,6 +19,8 @@ import { Town } from './sim/town.js';
 import { TownView, FOG } from './view/town/index.js';
 import { Depart } from './sim/depart.js';
 import { DepartView, FOG as SFOG } from './view/depart/index.js';
+import { River } from './sim/river.js';
+import { RiverView, FOG as RFOG } from './view/river/index.js';
 import { N as MIKANS } from './sim/mikan.js';
 import { Sound } from './audio.js';
 import { UI } from './ui.js';
@@ -28,8 +30,8 @@ const Q = new URLSearchParams(location.search), manual = Q.get('manual') === '1'
 const touch = matchMedia('(pointer:coarse)').matches || Q.get('touch') === '1'; if (touch) document.body.classList.add('touch');
 const store = { get(k, d = 0) { try { return localStorage.getItem('kotatsu-downhill:' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('kotatsu-downhill:' + k, v); } catch {} } };
 
-const PLACES = ['snow', 'town', 'depart'];                                // C キーで回る順
-const BEST = { snow: 'best-', town: 'best-town-', depart: 'best-depart-' };   // 記録の置き場所。雪山は、コースが1つだったころの名前のまま
+const PLACES = ['snow', 'town', 'depart', 'river'];                           // C キーで回る順
+const BEST = { snow: 'best-', town: 'best-town-', depart: 'best-depart-', river: 'best-river-' };   // 記録の置き場所。雪山は、コースが1つだったころの名前のまま
 const FLICK = 44, FLICK_T = 0.26;                                         // 縦回転のはじき: 指の動き（px）と、かけてよい時間（秒）
 class Game {
   constructor() {
@@ -61,16 +63,17 @@ class Game {
   }
   // コースを1つだけ作る。前のコースの物は、作る前に捨てる
   world(id, first) {
-    const s = this.scene, r = this.r, town = id === 'town', shop = id === 'depart', snow = id === 'snow'; if (this.stage) { s.remove(this.stage); this.drop(); }
-    this.cid = id; const c = (this.course = town ? new Town() : shop ? new Depart() : new Course(7)); this.sim = new Sim(c, this.level); const G = (this.stage = new THREE.Group()); s.add(G); this.forest = this.props = this.terrain = this.old = this.town = null; const cl = this.cloud; // this.town: 街と百貨店の絵（同じ口を持つ）
-    s.fog.density = town ? FOG : shop ? SFOG : 0.00070;
+    const s = this.scene, r = this.r, town = id === 'town', shop = id === 'depart', river = id === 'river', snow = id === 'snow'; if (this.stage) { s.remove(this.stage); this.drop(); }
+    this.cid = id; const c = (this.course = town ? new Town() : shop ? new Depart() : river ? new River() : new Course(7)); this.sim = new Sim(c, this.level); const G = (this.stage = new THREE.Group()); s.add(G); this.forest = this.props = this.terrain = this.old = this.town = null; const cl = this.cloud; // this.town: 街と百貨店の絵（同じ口を持つ）
+    s.fog.density = town ? FOG : shop ? SFOG : river ? RFOG : 0.00070;
     if (town) { this.sun.color.setRGB(1.0, 0.60, 0.30); this.hemi.color.setRGB(0.22, 0.32, 0.66); this.hemi.groundColor.setRGB(0.24, 0.17, 0.18); this.hemi.intensity = 0.95; this.fill.color.setRGB(0.70, 0.66, 0.92); this.fill.intensity = 0.34; }
     else if (shop) { this.sun.color.setRGB(1.0, 0.80, 0.58); this.fill.color.setRGB(1.0, 0.86, 0.70); this.fill.intensity = 0.36; }
+    else if (river) { this.sun.color.setRGB(1.0, 0.80, 0.56); this.sun.intensity = 7.2; this.hemi.color.setRGB(0.36, 0.56, 1.0); this.hemi.groundColor.setRGB(0.40, 0.46, 0.52); this.hemi.intensity = 1.25; this.fill.color.setRGB(0.70, 0.84, 1.0); this.fill.intensity = 0.55; }
     else { this.sun.color.copy(SUN_COL); this.sun.intensity = 7.4; this.hemi.color.setRGB(0.30, 0.50, 1.0); this.hemi.groundColor.setRGB(0.46, 0.42, 0.52); this.hemi.intensity = 1.10; this.fill.color.setRGB(0.72, 0.80, 1.0); this.fill.intensity = 0.42; }
-    this.town = town ? new TownView(c, cl, this.q) : shop ? new DepartView(c, this.q) : null; this.sky = this.town ? this.town.sky : buildSky(cl);
+    this.town = town ? new TownView(c, cl, this.q) : shop ? new DepartView(c, this.q) : river ? new RiverView(c, cl, this.q, r, s) : null; this.sky = this.town ? this.town.sky : buildSky(cl);
     // 映りこみ用の空
-    const es = shop ? this.town.envScene() : new THREE.Scene(), sk = snow ? buildSky(cl) : new THREE.Mesh(this.sky.geometry, this.sky.material); if (snow) sk.material.uniforms.uDisc.value = 0; if (!shop) es.add(sk); const gnd = new THREE.Mesh(new THREE.CircleGeometry(60, 24), new THREE.MeshBasicMaterial({ color: town ? new THREE.Color(0.20, 0.13, 0.11) : new THREE.Color(0.62, 0.56, 0.66) })); gnd.rotation.x = -Math.PI / 2; gnd.position.y = -3; if (!shop) es.add(gnd);
-    const pm = new THREE.PMREMGenerator(r); this.envRT = pm.fromScene(es, 0.01, 0.1, 100); this.env = this.envRT.texture; pm.dispose(); gnd.geometry.dispose(); gnd.material.dispose(); if (snow) { sk.geometry.dispose(); sk.material.dispose(); } if (shop) es.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+    const own = !!this.town?.envScene, es = own ? this.town.envScene() : new THREE.Scene(), sk = snow ? buildSky(cl) : new THREE.Mesh(this.sky.geometry, this.sky.material); if (snow) sk.material.uniforms.uDisc.value = 0; if (!own) es.add(sk); const gnd = new THREE.Mesh(new THREE.CircleGeometry(60, 24), new THREE.MeshBasicMaterial({ color: town ? new THREE.Color(0.20, 0.13, 0.11) : new THREE.Color(0.62, 0.56, 0.66) })); gnd.rotation.x = -Math.PI / 2; gnd.position.y = -3; if (!own) es.add(gnd);
+    const pm = new THREE.PMREMGenerator(r); this.envRT = pm.fromScene(es, 0.01, 0.1, 100); this.env = this.envRT.texture; pm.dispose(); gnd.geometry.dispose(); gnd.material.dispose(); if (snow) { sk.geometry.dispose(); sk.material.dispose(); } if (own) es.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
     if (this.town) { G.add(this.town.group); this.trail = this.town.trail; }
     else {
       G.add(this.sky); this.mount = buildMountains([0.5, 0.65, 0.8, 1][this.q], cl); G.add(this.mount, buildCloudSea(cl));
@@ -84,7 +87,7 @@ class Game {
     }
     if (first) first(); else { this.fx.c = this.cam.c = c; this.fx.reset(); this.k.group.traverse((o) => { for (const m of o.material ? [].concat(o.material) : []) if (m.envMap) m.envMap = this.env; }); this.k.loose.traverse((o) => { if (o.material?.envMap) o.material.envMap = this.env; }); }
     for (const o of [this.k.group, this.k.loose, this.fx.group]) setPlace(o, id);
-    this.post.rays = snow; this.snd.town = town; this.snd.shop = shop; this.fx.out = 1; this.fx.flakeM.uniforms.uAmt.value = this.flakes = 1; this.ui.course(id, TEXT[id], c.finish); this.vis = 1; this.tx = TEXT[id];
+    this.post.rays = snow || river; this.post.sun = river ? RSUN : SUN; this.fx.cold = river; this.snd.river = river; this.snd.town = town; this.snd.shop = shop; this.fx.out = 1; this.fx.flakeM.uniforms.uAmt.value = this.flakes = 1; this.ui.course(id, TEXT[id], c.finish); this.vis = 1; this.tx = TEXT[id];
   }
   // 前のコースの絵を、GPU の側からも消す
   drop() {
@@ -133,7 +136,7 @@ class Game {
   }
   ready() {
     if (this.phase === 'load') return;
-    const first = this.phase === 'title'; this.sim.level = this.level; this.sim.reset(); this.fox.reset(); this.ui.clear(); this.runs++; this.sayT = 0; this.lostL = null; this.slow = 1; this.bigT = 0; this.fp = null; this.trail.reset(); this.trailAt = null; this.fx.reset(); this.k.futon.reset(); for (const g of this.course.gates) for (const p of g.poles) p.hit = undefined; if (this.town) { this.town.gates.reset(); this.town.people.reset(); } else this.props.poseGates(0, true);
+    const first = this.phase === 'title'; this.sim.level = this.level; this.sim.reset(); this.fox.reset(); this.ui.clear(); this.runs++; this.sayT = 0; this.lostL = null; this.slow = 1; this.bigT = 0; this.fp = null; this.trail.reset(); this.trailAt = null; this.fx.reset(); this.town?.spray?.reset(); this.k.futon.reset(); for (const g of this.course.gates) for (const p of g.poles) p.hit = undefined; if (this.town) { this.town.gates.reset(); this.town.people.reset(); } else this.props.poseGates(0, true);
     const cut = this.phase !== 'title'; this.phase = 'ready'; this.cd = first ? 4.9 : 2.75; this.introT = first ? 2.35 : 0; document.body.classList.toggle('intro', first); this.beepN = 4; this.freeze = 0; this.slow = 1; this.ui.mode('ready'); this.ui.count(0); this.cam.mode = 'x'; this.cam.setMode(first ? 'intro' : 'run'); if (cut) this.cam.snap(); this.cam.yaw0 = undefined; if (this.forest) this.forest.key = null;
   }
   // 時間を進める。物理は一定の刻み、見た目はコマごと
@@ -151,7 +154,7 @@ class Game {
   events() {
     const s = this.sim; for (const e of s.events) {
       this.snd.event(e); const v = s.v;
-      this.react(e);
+      this.react(e); if (this.town?.on) this.town.on(e, s, this.fx);
       if (e.type === 'land') { const k = clamp(e.v / 10, 0, 1); this.cam.kick(0.25 + k * 0.6); this.fx.skirt(s, k); if (e.v > 5) this.freeze = 0.035; }
       else if (e.type === 'hit') { const k = clamp(e.v / 14, 0, 1); this.cam.kick(0.35 + k * 0.65); this.freeze = 0.05 + 0.05 * k; this.fx.burst(e.x, e.y, e.z, 1.5 + 2.5 * k, Math.round(18 + 34 * k)); if (e.what !== 'rock') for (let i = 0; i < 26 * k + 8; i++) this.fx.spawn(e.x + (Math.random() - 0.5) * 2.2, e.y + 1.2 + Math.random() * 3.2, e.z + (Math.random() - 0.5) * 2.2, (Math.random() - 0.5) * 1.5, -0.5 - Math.random(), (Math.random() - 0.5) * 1.5, 0.12 + Math.random() * 0.25, 0.5, 1.0 + Math.random(), 0.5); }
       else if (e.type === 'pole') { this.cam.kick(0.10); this.fx.burst(e.x, e.y - 0.6, e.z, 0.8, 6); }
@@ -205,12 +208,12 @@ class Game {
     this.fx.step(dt, s, cup, m0);
     // 跡
     if (s.state !== 'ready') { const a = s.air ? 0 : 1; const L = this.trailAt; if (!L || Math.hypot(p[0] - L[0], p[2] - L[1]) > 0.42 || (a !== L[2])) { if (s.speed > 0.4) { this.trail.add(p[0], p[2], Math.cos(s.psi), Math.sin(s.psi), clamp((Math.abs(s.slip) - 0.8) / 6 + s.brakeAmt * 0.3, 0, 1), a); this.trailAt = [p[0], p[2], a]; } } }
-    this.vis = this.town ? 1 : damp(this.vis, this.forest.sunAt(p[0], p[1] + 0.5, p[2]), 22, dt); U.uSunVis.value = this.vis;
+    this.vis = this.town ? (this.town.vis ? damp(this.vis, this.town.vis(p), 14, dt) : 1) : damp(this.vis, this.forest.sunAt(p[0], p[1] + 0.5, p[2]), 22, dt); U.uSunVis.value = this.vis;
     if (this.props) this.props.poseGates(s.clock);
     // 街と店の人は、縦長の画面では横が狭いので早めに振り向く
-    this.cam.update(dt, s, this.asp); if (this.town) { this.town.people.early = this.asp < 0.85 ? 1.25 : this.asp < 1.4 ? 0.5 : 0; this.town.update(dt, p, this.sun, this.cam.cam.position, s, this.hemi); if (this.town.out !== undefined) { this.fx.out = this.town.out; this.fx.flakeM.uniforms.uAmt.value = this.town.out * this.flakes; } } this.ui.hud(s); this.hints();
+    this.cam.update(dt, s, this.asp); if (this.town) { this.town.people.early = this.asp < 0.85 ? 1.25 : this.asp < 1.4 ? 0.5 : 0; this.town.update(dt, p, this.sun, this.cam.cam.position, s, this.hemi, this.fx); if (this.town.out !== undefined) { this.fx.out = this.town.out; this.fx.flakeM.uniforms.uAmt.value = (this.town.flk ?? this.town.out) * this.flakes; } } this.ui.hud(s); this.hints();
     const cm = this.cam.cam, W = innerWidth, H = innerHeight, pv = this.pv3 || (this.pv3 = new THREE.Vector3()); this.ui.track(dt / Math.max(this.slow, 0.3), (at) => { pv.set(...at).applyMatrix4(cm.matrixWorldInverse); const beh = pv.z > -0.4; pv.applyMatrix4(cm.projectionMatrix); const x = beh ? W * 0.5 : (pv.x * 0.5 + 0.5) * W, y = beh ? H * 0.8 : (0.5 - pv.y * 0.5) * H; return [clamp(x, 60, W - 60), clamp(y, 120, H * 0.80)]; });
-    if (this.snd.x) this.snd.update(s, this.gust);
+    if (this.snd.x) { this.snd.update(s, this.gust); const q = this.town?.people?.cries | 0; if (q > (this.cryN | 0)) this.snd.event({ type: 'duck' }); this.cryN = q; }
     this.post.speed = damp(this.post.speed, s.state === 'run' ? clamp((s.speed - 14) / 18, 0, 1) : 0, 4, dt);
   }
   draw() {
@@ -219,7 +222,7 @@ class Game {
     const c = this.cam.cam; c.position.x += s.v[0] * e; c.position.y += s.v[1] * e; c.position.z += s.v[2] * e; c.updateMatrixWorld();
     const t = this.sun.target.position.set(p[0], p[1] + 0.35, p[2]); (this.town ? this.town.sunDir(this.sun.position) : this.sun.position.copy(SUN)).multiplyScalar(14).add(t);
     U.uKPos.value.set(p[0], p[1] + 0.05, p[2]); U.uKRight.value.set(Math.cos(s.psi), Math.sin(s.psi));
-    if (this.town) { this.trail.window(this.trail.n - 420, this.trail.n); this.r.info.reset(); this.post.render(this.scene, c, U.uTime.value); return; }
+    if (this.town) { if (this.town.beforeDraw) this.town.beforeDraw(c.position, c.getWorldDirection(this.dir || (this.dir = new THREE.Vector3()))); this.trail.window(this.trail.n - 420, this.trail.n); this.r.info.reset(); this.post.render(this.scene, c, U.uTime.value); return; }
     const d = c.getWorldDirection(this.dir || (this.dir = new THREE.Vector3())); if (this.forest) this.forest.update(c.position, d);
     const dd = -c.position.z, back = d.z > -0.2; for (const t of this.old) t.window((dd - (back ? 160 : 14) - 8) / 0.7, (dd + (back ? 14 : 170) - 8) / 0.7); this.trail.window(this.trail.n - 420, this.trail.n); this.terrain.lod(c.position.z);
     this.r.info.reset(); this.post.render(this.scene, c, U.uTime.value);

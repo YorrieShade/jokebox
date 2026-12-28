@@ -109,3 +109,7 @@ dt{font-weight:600}dl.sp{display:none}
 /* 百貨店は天井が明るいので、文字の影を濃くする */
 [data-course=depart] #hud,[data-course=depart] #deg{text-shadow:0 1px 3px rgba(40,20,8,.9),0 0 14px rgba(40,20,8,.75),0 0 34px rgba(40,20,8,.45)}[data-course=depart] #deg{font-weight:500}
 [data-course=depart] #hud::before{content:"";position:fixed;z-index:-1;left:0;right:0;top:0;height:120px;background:linear-gradient(rgba(38,20,8,.55),rgba(38,20,8,.32) 45%,transparent)}
+/* 川は雪と氷が明るいので、文字の影を青く濃くする */
+[data-course=river] #hud,[data-course=river] #deg,[data-course=river] #hint,[data-course=river] #sub{text-shadow:0 1px 3px rgba(10,24,48,.9),0 0 14px rgba(10,24,48,.7),0 0 34px rgba(10,24,48,.4)}[data-course=river] #title h1,[data-course=river] #title .lead,[data-course=river] .how{text-shadow:0 1px 3px rgba(10,24,48,.75),0 0 18px rgba(10,24,48,.6)}[data-course=river] #deg{font-weight:500}
+[data-course=river] #hud::before{content:"";position:fixed;z-index:-1;left:0;right:0;top:0;height:110px;background:linear-gradient(rgba(14,30,58,.42),rgba(14,30,58,.22) 45%,transparent)}
+[data-course=river] #title::after{content:"";position:absolute;z-index:-1;top:0;bottom:0;right:0;width:46%;pointer-events:none;background:linear-gradient(270deg,rgba(14,30,58,.58),rgba(14,30,58,.34) 45%,transparent)}

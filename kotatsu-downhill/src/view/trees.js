@@ -57,7 +57,7 @@ function juhyoGeo(seed, na, nh) {
   const N = b.attributes.normal; for (let k = 0; k <= nh; k++) { const i = k * (na + 1), j = i + na, x = N.getX(i) + N.getX(j), y = N.getY(i) + N.getY(j), z = N.getZ(i) + N.getZ(j), l = Math.hypot(x, y, z) || 1; N.setXYZ(i, x / l, y / l, z / l); N.setXYZ(j, x / l, y / l, z / l); }
   return b;
 }
-function rockGeo(seed) {
+export function rockGeo(seed) {
   const g = new THREE.IcosahedronGeometry(1, 5), P = g.attributes.position;
   for (let i = 0; i < P.count; i++) {
     const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
@@ -67,7 +67,7 @@ function rockGeo(seed) {
   g.computeVertexNormals(); return g;
 }
 
-function firMaterial(map) {
+function firMaterial(map, sun = SUN, back = 'vec3(1.0,0.50,0.25)') {
   const m = new THREE.MeshStandardMaterial({ map, roughness: 0.85, alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true });
   m.onBeforeCompile = (s) => {
     s.uniforms.uBake = U.uBake;
@@ -77,21 +77,21 @@ function firMaterial(map) {
       // 両面とも同じ法線を使い、ひとかたまりの木として陰影をつける
       fColor: '{ float ig=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715)))); if(length(vViewPosition)<2.5+1.9*ig) discard; }\n',   // カメラの目の前の枝は透かす
       fNormal: 'normal = normalize(vNormal);',
-      fEmis: `{ vec3 V = normalize(vViewPosition), Ls = normalize((viewMatrix*vec4(${v3(SUN)},0.0)).xyz);
+      fEmis: `{ vec3 V = normalize(vViewPosition), Ls = normalize((viewMatrix*vec4(${v3(sun)},0.0)).xyz);
         float sn = smoothstep(0.35,0.75,diffuseColor.b); float w = saturate((dot(normal,Ls)+0.5)/1.5);
         float bk = pow(saturate(dot(-V,Ls)),4.0);
-        totalEmissiveRadiance += vec3(1.0,0.50,0.25)*diffuseColor.rgb*(w*0.5*sn + bk*(0.35+1.5*sn)*vColor.r*vColor.r); }`,
+        totalEmissiveRadiance += ${back}*diffuseColor.rgb*(w*0.5*sn + bk*(0.35+1.5*sn)*vColor.r*vColor.r); }`,
     });
   };
-  m.customProgramCacheKey = () => 'fir';
+  m.customProgramCacheKey = () => 'fir' + (sun === SUN ? '' : v3(sun));
   return m;
 }
 
 export class Forest {
-  constructor(course, renderer, scene, quality) {
-    this.c = course; this.group = new THREE.Group(); this.q = quality;
+  constructor(course, renderer, scene, quality, { sun = SUN, back, place } = {}) { // sun, back: 日の向きと、葉を透ける光の色
+    this.sun = sun; this.c = course; this.group = new THREE.Group(); this.q = quality;
     const bt = (this.branch = makeBranch());
-    this.firG = [11, 22, 33].map(firGeo); this.firM = firMaterial(bt);
+    this.firG = [11, 22, 33].map(firGeo); this.firM = firMaterial(bt, sun, back); if (place) this.firM.defines[place] = 1;
     this.juG = [4, 5, 6].map((s) => juhyoGeo(s, 30, 40)); this.juL = [4, 5, 6].map((s) => juhyoGeo(s, 12, 14)); this.juM = snowMaterial('juhyo');
     this.roG = [1, 2, 3].map(rockGeo); this.roM = snowMaterial('rock');
     this.objs = course.objects;
@@ -117,6 +117,7 @@ export class Forest {
     this.impRT = rt;
     const g = (this.impG = new THREE.PlaneGeometry(4.8, 9.6)); g.translate(0, 4.5, 0);
     this.impM = new THREE.ShaderMaterial({
+      defines: { ...this.firM.defines },
       fog: true, alphaToCoverage: true, side: THREE.DoubleSide,
       uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), t: { value: rt.texture } },
       vertexShader: `#include <common>\n#include <fog_pars_vertex>\nvarying vec2 vUv; void main(){ vec3 o=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz; float s=length(instanceMatrix[1].xyz); float id=instanceMatrix[3].w; 
@@ -126,8 +127,8 @@ export class Forest {
     });
   }
   // 影の地図: 太陽の向きに、木を地面へつぶして描く
-  bakeShadows(renderer, extra = []) {
-    const rc = U.uBakeRect.value, W = 1024, H = this.q >= 2 ? 4096 : 2048;
+  bakeShadows(renderer, extra = [], base) { // base: 地形そのものの影（R 日なた、G 暗がり）。川の谷で使う
+    const SUN = this.sun, rc = U.uBakeRect.value, W = 1024, H = this.q >= 2 ? 4096 : 2048;
     const mk = () => new THREE.WebGLRenderTarget(W, H, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
     const a = mk(), b = mk(), cam = new THREE.OrthographicCamera(rc.x, rc.x + rc.z, rc.w - rc.y, -rc.y, -10, 10);
     const mat = (tex, off) => new THREE.ShaderMaterial({
@@ -158,6 +159,7 @@ export class Forest {
       fragmentShader: 'varying vec2 vUv; void main(){ float r=length(vUv); gl_FragColor=vec4(1.0,1.0-0.62*pow(max(0.0,1.0-r),1.4),1.0,1.0); }' });
     const x = new THREE.InstancedMesh(qg, am, near.length); near.forEach(([, i], k) => x.setMatrixAt(k, this.mats[i])); x.frustumCulled = false; s.add(x);
     const old = renderer.getClearColor(new THREE.Color()), oa = renderer.getClearAlpha();
+    if (base) { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, blending: THREE.MultiplyBlending, premultipliedAlpha: true, transparent: true, uniforms: { t: { value: base } }, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: 'varying vec2 v; uniform sampler2D t; void main(){ gl_FragColor=vec4(texture2D(t,v).rg,1.0,1.0); }' })); m.frustumCulled = false; m.renderOrder = -1; s.add(m); }
     renderer.setClearColor(0xffffff, 1); renderer.setRenderTarget(a); renderer.clear(); renderer.render(s, cam);
     // ぼかし
     const fs = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, uniforms: { t: { value: a.texture } }, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }',

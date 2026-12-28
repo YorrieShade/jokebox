@@ -52,6 +52,29 @@ export class Sound {
     // 食器売り場: 通ると、皿と茶碗がかすかに鳴る
     const ch = d > 198 && d < 262 ? 1 : 0; if (ch && gr && sim.speed > 4 && now > (this.tinkT || 0)) { this.tinkT = now + (0.05 + Math.random() * 0.12) / (0.5 + s); this.tink(0.010 + 0.014 * s); }
   }
+  // 川の音: 流れ（いつもの瀬音、早瀬と滝のとどろき）、こたつが水を切る音、氷を擦る音。氷の回廊では響く
+  stream() {
+    const x = this.x, mk = (buf, L, am = 0, f = 0) => { const s = x.createBufferSource(), a = x.createGain(), g = x.createGain(); s.buffer = buf; s.loop = true; s.loopEnd = 3 - 4000 / x.sampleRate; let p = s; const fs = L.map(([t, q, k]) => { const n = x.createBiquadFilter(); n.type = t; n.frequency.value = q; n.Q.value = k; p.connect(n); p = n; return n.frequency; }); a.gain.value = 1 - am * 0.5; g.gain.value = 0; p.connect(a); a.connect(g); g.connect(this.out); g.connect(this.gorge); if (am) for (const [k, w] of [[1, 0.6], [1.73, 0.4]]) { const o = x.createOscillator(), d = x.createGain(); o.frequency.value = f * k; d.gain.value = am * w * 0.5; o.connect(d); d.connect(a.gain); o.start(); } s.start(0, Math.random() * 2); return { g: g.gain, f: fs }; };
+    this.gorge = x.createGain(); this.gorge.gain.value = 0; this.gorge.connect(this.rev);
+    this.brook = mk(this.nb, [['bandpass', 640, 0.9], ['lowpass', 2100, 0.4]], 0.5, 1.7); this.rush = mk(this.nb, [['lowpass', 1500, 0.3], ['highpass', 110, 0.3]], 0.25, 0.6); this.roar = mk(this.bb, [['lowpass', 260, 0.5]]);
+    this.wash = mk(this.nb, [['bandpass', 1050, 0.55]], 0.35, 6.3); this.fizz = mk(this.nb, [['highpass', 3000, 0.3], ['lowpass', 8500, 0.3]]); this.skate = mk(this.nb, [['bandpass', 2600, 1.6]], 0.3, 11); this.edge = mk(this.nb, [['bandpass', 4300, 3.2]], 0.45, 23); this.hum = mk(this.nb, [['bandpass', 410, 6]]); this.birdT = x.currentTime + 2; this.crkT = x.currentTime + 6; this.dripT = 0;
+  }
+  // 氷がきしむ。高い音が先に、低い音があとから届く
+  creak(v = 1) { const f = 1700 + Math.random() * 1500, n = 1 + (Math.random() * 2.5 | 0); for (let i = 0; i < n; i++) { const a = i * (0.09 + Math.random() * 0.16); this.tone('sine', f * (1 - 0.12 * i), 95 + 60 * Math.random(), 0.20 + 0.16 * Math.random(), 0.050 * v, a, 1); this.noise('bandpass', 2400, 1.2, 0.05, 0.07 * v, a, 900, 1); } }
+  // 小鳥。二声か三声、すこし下がって上がる
+  bird() { const f = 3300 + Math.random() * 1100, n = 2 + (Math.random() * 3 | 0), v = 0.010 + Math.random() * 0.010; for (let i = 0; i < n; i++) { const a = i * 0.15 + Math.random() * 0.02; this.tone('sine', f * (i % 2 ? 0.86 : 1.06), f * (i % 2 ? 1.04 : 0.93), 0.085, v, a, 1); } }
+  quack(at = 0) { const x = this.x, t = x.currentTime + at, o = x.createOscillator(), g = x.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(255 + 40 * Math.random(), t); o.frequency.exponentialRampToValueAtTime(170, t + 0.17); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.075, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.19); for (const [f, q, v] of [[1050, 6, 1], [2350, 8, 0.5]]) { const k = x.createBiquadFilter(), h = x.createGain(); k.type = 'bandpass'; k.frequency.value = f; k.Q.value = q; h.gain.value = v; o.connect(k); k.connect(h); h.connect(g); } g.connect(this.out); g.connect(this.rev); o.start(t); o.stop(t + 0.22); }
+  updateRiver(sim, s, gr, dk, sl, br, gust) {
+    if (!this.brook) this.stream(); const c = sim.c, now = this.x.currentTime, on = this.river ? 1 : 0, S = this.set.bind(this); if (!on) { for (const k of ['brook', 'rush', 'roar', 'wash', 'fizz', 'skate', 'edge', 'hum']) S(this[k].g, 0, 0.1); S(this.gorge.gain, 0); return; }
+    const d = -sim.p[2], ice = sim.ice || 0, w = 1 - ice, wet = d > 25 ? 1 : 0, clear = (a, b) => Math.max(0, Math.min(1, (d - a) / 10)) * Math.max(0, Math.min(1, (b - d) / 10)), cave = clear(440, 548), lake = clear(796, 2000), rp = c.rapid ? c.rapid(d) : 0; let fall = 0; for (const f of c.falls || []) { const u = (d - f.d0 - (f.d1 - f.d0) * 0.55) / 46; fall = Math.max(fall, Math.exp(-u * u)); }
+    const near = Math.max(0.25, Math.min(1, (d + 60) / 80)); S(this.gorge.gain, 0.10 + 0.9 * cave, 0.3);
+    S(this.brook.g, dk * near * (0.105 + 0.06 * rp) * (1 - 0.75 * cave) * (1 - 0.92 * lake), 0.25); S(this.rush.g, dk * near * (0.020 + 0.13 * rp * (1 - cave) + 0.14 * fall) * (1 - 0.95 * lake), 0.2); S(this.roar.g, dk * (0.10 * rp + 0.62 * fall) * (1 - 0.9 * lake), 0.25);
+    S(this.wash.g, dk * gr * wet * w * (s * 0.42 + sl * s * 0.38 + br * s * 0.30), 0.035); S(this.wash.f[0], 760 + 720 * s + 300 * sl); S(this.fizz.g, dk * gr * wet * w * (s * 0.060 + sl * s * 0.10), 0.05);
+    S(this.skate.g, dk * gr * wet * ice * (s * 0.115 + sl * s * 0.17 + br * s * 0.16), 0.03); S(this.skate.f[0], 2100 + 1500 * s - 500 * sl); S(this.edge.g, dk * gr * wet * ice * (sl * s * 0.20 + br * s * 0.12), 0.03); S(this.hum.g, dk * gr * wet * ice * s * 0.36, 0.06); S(this.hum.f[0], 300 + 260 * s);
+    S(this.snow.g, dk * gr * (1 - wet) * (s * 0.085 + sl * s * 0.11 + br * s * 0.12), 0.03); S(this.carve.g, gr * (wet ? 0.05 : 1) * (sl * s * 0.42 + br * s * 0.34), 0.04); S(this.rum.g, gr * s * (0.75 - 0.35 * w * wet), 0.03); S(this.wind.g, (0.06 + 0.04 * gust + s * s * 0.44 + (sim.air ? 0.10 : 0)) * dk);
+    if (now > this.birdT) { this.birdT = now + 2.6 + Math.random() * 5; if (!cave && fall < 0.4 && rp < 0.5) this.bird(); } if (now > this.crkT) { this.crkT = now + (cave ? 1.6 : 4) + Math.random() * 4; if (wet && (ice > 0.5 || cave || lake)) this.creak(0.5 + 0.5 * cave); }
+    if (wet && !cave && !lake && now > this.dripT) { this.dripT = now + 0.05 + Math.random() * 0.22; const f = 380 + Math.random() * 620; this.tone('sine', f, f * (1.25 + Math.random() * 0.5), 0.05 + Math.random() * 0.06, 0.012 + 0.012 * Math.random()); }
+  }
   tink(v, at = 0) { const f = 1900 + Math.random() * 2300; this.tone('sine', f, f * 0.998, 0.10 + Math.random() * 0.16, v, at, 1); this.tone('sine', f * 2.63, f * 2.62, 0.05, v * 0.35, at); }
   mute(m) { this.on = !m; if (this.out) this.out.gain.setTargetAtTime(m ? 0 : 1.25, this.x.currentTime, 0.05); }
   set(p, v, t = 0.07) { p.setTargetAtTime(v, this.x.currentTime, t); }
@@ -63,6 +86,7 @@ export class Sound {
     this.set(this.carve.g, gr * (sl * s * 0.42 + br * s * 0.34 + (sim.state === 'finish' ? s * 0.6 : 0)), 0.04); this.set(this.rum.g, gr * s * 0.75, 0.03);
     if (this.town || this.cob) this.updateTown(sim, s, gr, dk); if (this.town) { this.set(this.snow.g, dk * gr * (s * 0.030 + sl * s * 0.06 + br * s * 0.05), 0.03); this.set(this.wind.g, (0.06 + 0.03 * gust + s * s * 0.46 + (sim.air ? 0.10 : 0)) * dk); }
     if (this.shop || this.pa) this.updateStore(sim, s, gr, dk, sl, br);
+    if (this.river || this.brook) this.updateRiver(sim, s, gr, dk, sl, br, gust); this.wetN = this.river && -sim.p[2] > 25 ? 1 - (sim.ice || 0) : -1;
     this.set(this.cloth.g, s * s * 0.75 * (1 + 0.5 * Math.min(1, Math.abs(sim.flipV) / 6)) + (sim.air ? 0.12 : 0)); this.set(this.lfo.frequency, 6 + 9 * s);
   }
   tone(type, f0, f1, dur, vol, at = 0, rev = 0) { const x = this.x, t = x.currentTime + at, o = x.createOscillator(), g = x.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.006, dur * 0.2)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(this.out); if (rev) g.connect(this.rev); o.start(t); o.stop(t + dur + 0.02); }
@@ -82,9 +106,21 @@ export class Sound {
     this.duck = t + d; const v = 1.15 * vol, at = kind === 'oh' ? 0.018 : 0.07; out.gain.setValueAtTime(0.0001, t); out.gain.linearRampToValueAtTime(v, t + at); out.gain.setValueAtTime(v, t + d * 0.45); out.gain.exponentialRampToValueAtTime(0.001, t + d); out.connect(this.out); const rg = x.createGain(); rg.gain.value = 0.35; out.connect(rg); rg.connect(this.rev);
     for (const s of [src, lf]) { s.start(t); s.stop(t + d + 0.05); } n.start(t, Math.random(), d + 0.05);
   }
+  // 川だけの、できごとの音。true を返したら、いつもの音は鳴らさない
+  riverEvent(e, v) {
+    const w = this.wetN; switch (e.type) {
+      case 'land': { if (w < 0) return false; const k = Math.max(Math.min(1, v / 9), Math.min(1, (e.air || 0) / 2)); if (w > 0.5) { this.tone('sine', 88, 34, 0.42, 0.55 * k); this.noise('lowpass', 2600, 0.4, 0.95, 0.75 * k, 0, 240, 1); this.noise('bandpass', 700, 0.7, 0.5, 0.40 * k, 0.03, 260); this.noise('highpass', 3200, 0.3, 1.5, 0.12 * k, 0.10, 1900); for (let i = 0; i < 9; i++) { const f = 340 + Math.random() * 700; this.tone('sine', f, f * 1.5, 0.06, 0.035 * k, 0.35 + Math.random() * 0.9); } } else { this.tone('sine', 120, 42, 0.26, 0.55 * k); this.noise('bandpass', 1900, 0.8, 0.16, 0.55 * k, 0, 700, 1); this.creak(1.6 * k); for (let i = 0; i < 8; i++) this.tink(0.022 * k, 0.05 + Math.random() * 0.4); } for (let i = 0; i < 3; i++) this.tone('triangle', 620 + 130 * i, 560 + 120 * i, 0.05, 0.05 * k, 0.03 + i * 0.045); return true; }
+      case 'hit': if (e.what === 'ice') for (let i = 0; i < 9; i++) this.tink(0.03 * Math.min(1, v / 10) + 0.006, 0.02 + Math.random() * 0.35); return false;
+      case 'wall': if (w <= 0.5 && w >= 0) for (let i = 0; i < 4; i++) this.tink(0.012, Math.random() * 0.2); return false;
+      case 'plop': if (w < 0) return false; this.tone('sine', 330, 880, 0.085, 0.16, 0.02); this.tone('sine', 520, 1150, 0.06, 0.07, 0.11); this.noise('lowpass', 1600, 0.6, 0.16, 0.20, 0, 400); return true;
+      case 'pole': for (let i = 0; i < 4; i++) this.tink(0.014, 0.03 + i * 0.05); return false;
+      case 'lamp': { const f = [1174.66, 1318.51, 1567.98, 1760, 1975.53][(e.n * 2) % 5]; [[1, 0.030, 1.2], [2.005, 0.012, 0.7], [3.01, 0.006, 0.4]].forEach(([m, a, d]) => this.tone('sine', f * m, f * m, d, a, 0, 1)); for (let i = 0; i < 5; i++) this.tink(0.006, 0.06 + Math.random() * 0.4); return true; } // くぐると、霜がこぼれる
+      case 'duck': { const n = this.x.currentTime; if (n - (this.dkT || 0) < 0.28) return true; this.dkT = n; } for (let i = 0; i < 2 + (Math.random() * 2 | 0); i++) this.quack(i * 0.21 + Math.random() * 0.05); this.noise('bandpass', 900, 0.7, 0.5, 0.10, 0, 1700); return true;
+    } return false;
+  }
   beep(last) { if (!this.x) return; this.tone('sine', last ? 1320 : 880, last ? 1320 : 880, last ? 0.55 : 0.13, 0.16, 0, 1); this.tone('sine', last ? 2640 : 1760, last ? 2640 : 1760, last ? 0.4 : 0.1, 0.03, 0, 1); }
   event(e) {
-    if (!this.x) return; const v = e.v || 0;
+    if (!this.x) return; const v = e.v || 0; if (this.river && this.riverEvent(e, v)) return;
     switch (e.type) {
       case 'land': { const k = Math.min(1, v / 9); this.tone('sine', 105, 38, 0.32, 0.55 * k); this.noise('lowpass', 900, 0.4, 0.42, 0.55 * k, 0, 200); this.tone('triangle', 210, 150, 0.09, 0.16 * k, 0.01); for (let i = 0; i < 3; i++) this.tone('triangle', 620 + 130 * i, 560 + 120 * i, 0.05, 0.05 * k, 0.03 + i * 0.045); break; }
       case 'hit': { const k = Math.min(1, v / 12); this.tone('sine', 150, 48, 0.28, 0.65 * k); this.noise('bandpass', e.what === 'rock' ? 1500 : 600, 0.8, 0.25, 0.7 * k, 0, 240, 1); this.tone('triangle', 330, 240, 0.12, 0.28 * k, 0, 1); this.noise('highpass', 1800, 0.3, 0.7, 0.16 * k, 0.06, 900); if (this.shop && e.what === 'wagon') for (let i = 0; i < 7; i++) this.tink(0.03 * k + 0.01, 0.03 + i * 0.05); break; }
