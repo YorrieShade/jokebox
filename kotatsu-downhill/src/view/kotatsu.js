@@ -155,9 +155,9 @@ export class Kotatsu {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); g.computeVertexNormals(); return g;
   }
   sync(sim) {
-    const { m4, qq, p3, s3 } = this, R = sim.R, p = sim.p;
+    const { m4, qq, p3, s3 } = this, R = sim.R, p = sim.p, o = sim.off;
     this.group.matrixAutoUpdate = false;
-    this.group.matrix.set(R[0], R[1], R[2], p[0], R[3], R[4], R[5], p[1], R[6], R[7], R[8], p[2], 0, 0, 0, 1); this.group.matrixWorldNeedsUpdate = true;
+    this.group.matrix.set(R[0], R[1], R[2], p[0] + o[0], R[3], R[4], R[5], p[1] + o[1], R[6], R[7], R[8], p[2] + o[2], 0, 0, 0, 1); this.group.matrixWorldNeedsUpdate = true;
     this.body.position.y = sim.susp * 0.55 - 0.045;
     for (const m of sim.mikans.list) {
       const k = m.st === 0 ? MR * 1.04 * this.msc[m.i] : 0; qq.set(...m.q); p3.set(...m.p); this.mikans.setMatrixAt(m.i, m4.compose(p3, qq, s3.set(k, k, k)));

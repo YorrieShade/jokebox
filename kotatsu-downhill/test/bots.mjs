@@ -32,3 +32,6 @@ BOTS.novice = function novice(s, m) {
 // 街の小路（近道）をねらう
 BOTS.alley = function alley(s, m) { const d = -s.p[2]; m.lane = d > 440 && d < 572 ? 1 : 0; BOTS.careful(s, m); };
 BOTS.spinner = function spinner(s, m) { BOTS.careful(s, m); s.input.tuck = false; if (s.air) { s.input.brake = false; s.input.steer = s.airT < (m.hold ?? 1.0) ? 1 : 0; } };
+// 縦回転。押す長さ（hold）で回数が変わる。dir: 1 = 前、-1 = 後ろ。turn: ひねりも同時に
+BOTS.flipper = function flipper(s, m) { BOTS.careful(s, m); s.input.tuck = false; s.input.flip = 0; if (s.air) { s.input.brake = false; s.input.steer = m.turn && s.airT < 0.9 ? 1 : 0; s.input.flip = s.airT < (m.hold ?? 0.3) ? m.dir ?? 1 : 0; } };
+BOTS.backflip = function backflip(s, m) { m.dir = -1; BOTS.flipper(s, m); };

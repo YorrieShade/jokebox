@@ -12,7 +12,7 @@ export class UI {
   mode(m) { document.body.dataset.mode = m; }
   put(id, v) { if (this.last[id] !== v) { this.last[id] = v; $(id).textContent = v; } }
   hud(sim) {
-    const deg = sim.air && Math.abs(sim.spin) > 0.7 ? Math.round(Math.abs(sim.spin) * 57.296 / 10) * 10 : 0; this.put('deg', deg ? deg + '°' : ''); $('deg').classList.toggle('on', deg > 0);
+    const D = (a) => (sim.air && Math.abs(a) > 0.7 ? Math.round(Math.abs(a) * 57.296 / 10) * 10 : 0), deg = D(sim.spin), fl = sim.flipDir ? D(sim.flip) : 0; this.put('deg', fl ? `縦 ${fl}°${deg ? `　横 ${deg}°` : ''}` : deg ? deg + '°' : ''); $('deg').classList.toggle('on', deg + fl > 0); if (deg + fl) $('deg').classList.toggle('v', fl > 0);
     this.put('time', fmt(sim.t)); this.put('spd', String(Math.round(sim.speed * 3.6))); this.put('alt', String(Math.max(0, Math.round(this.alt + sim.p[1]))));
     const l = sim.state === 'run' || sim.state === 'ready' ? sim.mikans.left : sim.left; this.put('left', String(l));
     if (this.last.l !== l) { this.last.l = l; this.dots.forEach((e, i) => e.classList.toggle('off', i >= l)); if (sim.state === 'run') { const c = document.querySelector('.cnt'); c.classList.remove('hit'); void c.offsetWidth; c.classList.add('hit'); } }
@@ -34,7 +34,7 @@ export class UI {
   level(l) { for (const b of document.querySelectorAll('[data-level]')) b.setAttribute('aria-pressed', b.dataset.level === l); }
   count(n) { this.put('count', n > 0 ? String(n) : ''); $('count').classList.toggle('on', n > 0); }
   result(r, best, isBest) {
-    $('r-time').textContent = fmt(r.time); $('r-left').innerHTML = `${r.left}<small> / ${this.n}</small>`; $('r-vmax').innerHTML = `${Math.round(r.vmax * 3.6)}<small> km/h</small>`; $('r-gate').innerHTML = `${r.gates}<small> / ${r.nGates}</small>`; $('r-trick').innerHTML = r.tricks.length ? `${r.tricks.length}<small> 回${r.tricks.some((t) => t.n > 1) ? `・最高${Math.max(...r.tricks.map((t) => t.n)) * 360}` : ''}</small>` : '0<small> 回</small>'; $('r-score').textContent = r.score.toLocaleString('ja-JP');
+    $('r-time').textContent = fmt(r.time); $('r-left').innerHTML = `${r.left}<small> / ${this.n}</small>`; $('r-vmax').innerHTML = `${Math.round(r.vmax * 3.6)}<small> km/h</small>`; $('r-gate').innerHTML = `${r.gates}<small> / ${r.nGates}</small>`; const fl = r.tricks.reduce((a, t) => a + (t.m || 0), 0); $('r-trick').innerHTML = r.tricks.length ? `${r.tricks.length}<small> 回${fl ? `・宙返り${fl}` : r.tricks.some((t) => t.n > 1) ? `・最高${Math.max(...r.tricks.map((t) => t.n)) * 360}` : ''}</small>` : '0<small> 回</small>'; $('r-score').textContent = r.score.toLocaleString('ja-JP');
     $('r-word').innerHTML = this.words.find(([k]) => r.left >= k)[1].replace('。', () => '。<br>'); $('r-best').textContent = isBest ? '自己最高' : `自己最高 ${best.toLocaleString('ja-JP')}`; $('r-best').classList.toggle('new', isBest);
   }
 }

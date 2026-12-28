@@ -42,7 +42,7 @@ export class Post {
     for (let i = 0; i < 4; i++) { D.t.value = src.texture; D.e.value.set(0.5 / src.width, 0.5 / src.height); D.th.value = i === 0 ? 1.15 : 0; this.pass(this.mDown, this.d[i]); src = this.d[i]; }
     const P = this.mUp.uniforms; let up = this.d[3]; for (let i = 2; i >= 0; i--) { P.t.value = up.texture; P.b.value = this.d[i].texture; P.e.value.set(1 / up.width, 1 / up.height); P.k.value = 0.95; this.pass(this.mUp, this.u[i]); up = this.u[i]; }
     // 太陽から伸びる光の筋
-    const s = this.sp.copy(SUN).multiplyScalar(1000).add(cam.position).project(cam), vis = s.z < 1 && !this.town ? Math.max(0, 1 - Math.max(0, Math.max(Math.abs(s.x), Math.abs(s.y)) - 1) / 0.7) : 0;
+    const s = this.sp.copy(SUN).multiplyScalar(1000).add(cam.position).project(cam), vis = s.z < 1 && this.rays ? Math.max(0, 1 - Math.max(0, Math.max(Math.abs(s.x), Math.abs(s.y)) - 1) / 0.7) : 0;
     if (vis > 0) { const R = this.mRay.uniforms; R.s.value.set(s.x * 0.5 + 0.5, s.y * 0.5 + 0.5); R.t.value = this.d[1].texture; R.st.value = 0.095; R.k.value = 1; this.pass(this.mRay, this.ray); R.t.value = this.ray.texture; R.st.value = 0.013; this.pass(this.mRay, this.ray2); }
     const O = this.mOut.uniforms; O.t.value = this.main.texture; O.b.value = this.u[0].texture; O.r.value = this.ray2.texture; O.s.value.set(0, 0, vis * 0.16); O.asp.value = this.w / this.h; O.time.value = time; O.speed.value = this.speed; O.fade.value = this.fade; O.exp.value = this.exposure; O.px.value.set(1 / this.w, 1 / this.h);
     this.pass(this.mOut, null);

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { U, SUN, v3, inject } from './common.js';
 import { clamp } from '../noise.js';
-import { D0, DZ, ROWS, COLS, OFFS, FINISH, KICKERS } from '../sim/course.js';
+import { D0, DZ, ROWS, FINISH, KICKERS } from '../sim/course.js';
 
 const PARS = /* glsl */`
 uniform sampler2D uSnowTex, uBake; uniform vec4 uBakeRect; uniform float uSparkle, uTime; uniform vec3 uKPos; uniform vec2 uKRight;
@@ -108,8 +108,8 @@ export function snowMaterial(mode = 'generic') {
   return m;
 }
 
-export function buildTerrain(course) {
-  const g = new THREE.Group(), n = ROWS * COLS;
+export function buildTerrain(course, mat = snowMaterial('terrain')) {
+  const g = new THREE.Group(), OFFS = course.offs, COLS = course.cols, n = ROWS * COLS;
   const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3), H = course.grid;
   for (let r = 0; r < ROWS; r++) {
     const d = D0 + r * DZ, cx = course.cxA[r], w = course.wA[r];
@@ -124,7 +124,6 @@ export function buildTerrain(course) {
     }
   }
   const pa = new THREE.BufferAttribute(P, 3), na = new THREE.BufferAttribute(N, 3), ca = new THREE.BufferAttribute(C, 3);
-  const mat = snowMaterial('terrain');
   const step = 64;
   for (let r0 = 0; r0 < ROWS - 1; r0 += step) {
     const r1 = Math.min(ROWS - 1, r0 + step), idx = [];

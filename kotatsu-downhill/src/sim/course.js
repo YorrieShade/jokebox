@@ -42,22 +42,22 @@ export const MOGUL = { d0: 442, d1: 502 };
 export const TORII = [...Array(17)].map((_, i) => ({ d: 446 + i * 3.4, off: 0, half: 5.0, h: 4.9 }));
 
 // 横方向の列: 中央は細かく、外は粗く
-export const OFFS = (() => {
+export const columns = (grow) => {
   const a = [];
   for (let x = 0; x <= 24; x += 0.75) a.push(x);
   let x = 24, s = 0.75;
-  while (x < 300) { s *= 1.17; x += s; a.push(x); }
+  while (x < 300) { s *= grow; x += s; a.push(x); }
   return Float32Array.from([...a.slice(1).reverse().map((v) => -v), ...a]);
-})();
-export const COLS = OFFS.length;
-const OMAX = OFFS[COLS - 1];
-const HALF = (COLS - 1) / 2;
+};
+const OFFS = columns(1.17);
 const C24 = 32; // 中央の等間隔区間の片側の数
 
 export class Course {
+  // コースの顔ぶれ。ほかの形のコースを作るときは、ここと shape・populate を差し替える
+  get spec() { return { CX, GRADE, WIDTH, OFFS, of: { id: 'snow', finish: FINISH, kickers: KICKERS, par: 60, splits: [5, 10], ahead: [6, 2], big: 4 } }; }
   constructor(seed = 7) {
     this.seed = seed;
-    Object.assign(this, { id: 'snow', finish: FINISH, kickers: KICKERS, par: 60, splits: [5, 10], ahead: [6, 2], big: 4 });
+    const { CX, GRADE, WIDTH, OFFS, of } = this.spec, COLS = OFFS.length; Object.assign(this, of); this.offs = OFFS; this.cols = COLS; this.half = (COLS - 1) / 2; this.omax = OFFS[COLS - 1];
     this.cxA = new Float32Array(ROWS);
     this.wA = new Float32Array(ROWS);
     this.HA = new Float32Array(ROWS);
@@ -122,19 +122,20 @@ export class Course {
     return y;
   }
   colOf(off) {
-    const a = Math.min(Math.abs(off), OMAX - 0.01);
+    const a = Math.min(Math.abs(off), this.omax - 0.01);
     let k;
     if (a < 24) k = a / 0.75;
     else {
+      const OFFS = this.offs, HALF = this.half;
       let i = C24;
       while (OFFS[HALF + i + 1] < a) i++;
       const x0 = OFFS[HALF + i];
       k = i + (a - x0) / (OFFS[HALF + i + 1] - x0);
     }
-    return off < 0 ? HALF - k : HALF + k;
+    return off < 0 ? this.half - k : this.half + k;
   }
   heightDO(d, off) {
-    const r = this.row(d), i = r | 0, fr = r - i;
+    const r = this.row(d), i = r | 0, fr = r - i, COLS = this.cols;
     const c = clamp(this.colOf(off), 0, COLS - 1.001), j = c | 0, fc = c - j;
     const g = this.grid, a = i * COLS + j;
     // メッシュの三角形と同じ割り方（対角線 = 左奥〜右手前）

@@ -25,10 +25,13 @@ export class Cam {
     this.gy = damp(this.gy, p[1], sim.air ? 5.2 : 11, dt); if (Math.abs(this.gy - p[1]) > 1.5) this.gy = p[1] + Math.sign(this.gy - p[1]) * 1.5;
     const slope = sp > 1.5 ? clamp(sim.v[1] / Math.max(sp, 3), -0.62, 0.25) : Math.tan(sim.groundPitch()) * 0.7;
     this.sy = damp(this.sy, slope, sim.air ? 1.3 : 3.2, dt);
-    const f = new THREE.Vector3(Math.sin(this.yaw), 0, -Math.cos(this.yaw)), r = new THREE.Vector3(Math.cos(this.yaw), 0, Math.sin(this.yaw));
+    // 縦回転のあいだは少し引いて、横へ大きく回りこむ（真後ろからだと、畳の裏しか見えない）。残り 1/3 周ほどで戻りはじめ、着地には後ろへ帰っている
+    const left = 6.2832 * sim.flipTo - Math.abs(sim.flip), on = this.mode === 'run' && sim.state === 'run' && sim.flipDir && left > 2.0; this.fv = damp(this.fv || 0, on ? 1 : 0, on ? 9 : 6, dt); this.fa = damp(this.fa || 0, this.fv, on ? 9 : 6, dt);
+    const fa = this.fa, yw = this.yaw - fa * (c.camLimits ? 0.85 : 1.12);
+    const f = new THREE.Vector3(Math.sin(yw), 0, -Math.cos(yw)), r = new THREE.Vector3(Math.cos(yw), 0, Math.sin(yw));
     let fov = this.baseFov(asp);
     if (this.mode === 'run') {
-      const sa = this.sa = damp(this.sa || 0, sim.air && Math.abs(sim.spin) > 0.4 ? 1 : 0, 4, dt), k = smooth(5, 30, sp), dist = (lerp(3.3, 3.45, k) + 0.75 * sa) * (tall ? 1.22 : 1), h = lerp(1.62, 1.72, k) * (tall ? 1.14 : 1) - 0.95 * (this.ak = damp(this.ak || 0, sim.air && sim.airT > 0.12 ? 1 : 0, sim.air ? 2.6 : 4.5, dt));
+      const sa = this.sa = damp(this.sa || 0, sim.air && Math.abs(sim.spin) > 0.4 ? 1 : 0, 4, dt), k = smooth(5, 30, sp), dist = (lerp(3.3, 3.45, k) + 0.75 * sa * (1 - fa) + 0.9 * fa) * (tall ? 1.22 : 1), h = lerp(1.62, 1.72, k) * (tall ? 1.14 : 1) - 0.95 * (this.ak = damp(this.ak || 0, sim.air && sim.airT > 0.12 ? 1 : 0, sim.air ? 2.6 : 4.5, dt));
       this.side = damp(this.side, 0.62 - sim.steer * 0.55, 2.6, dt);
       T.p.set(p[0], this.gy, p[2]).addScaledVector(f, -dist).addScaledVector(r, this.side * (tall ? 0.6 : 1)); T.p.y += h - this.sy * dist * 0.80;
       T.l.set(p[0], this.gy, p[2]).addScaledVector(f, 5.0).addScaledVector(r, 0.18); { // こたつがいつも画面の下から三分の一あたりに来るように、見上げる角度を決める。跳ぶと少し上がる

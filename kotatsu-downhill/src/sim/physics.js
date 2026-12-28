@@ -6,20 +6,24 @@ export const DT = 1 / 120;
 export const TABLE_Y = 0.525, TABLE_Z = -0.12;    // こたつ座標での天板の位置
 const G = 9.81;
 const BODY = [[0.72, 0.62], [-0.35, 0.80]];       // 当たり判定の円 [前への距離, 半径]
+export const PIVOT = 0.72;                        // 縦回転の中心の高さ。天板より上なので、遠心力がみかんを天板へ押しつける
+const HULL = [[0, 1.16], [0, -1.06], [0.29, -1.34], [0.56, -0.60], [0.62, 0.34], [1.18, 0.30], [1.02, 0.86], [0.55, 1.10]]; // 横から見た外形 [高さ, 後ろ]。逆さで着いても地面にもぐらないように
 
 // 難しさ。normal = 標準（アクションが苦手でも気持ちよく滑れる）、hard = 本気
 export const LEVELS = {
-  normal: { turn: [1.55, 0.86, 4, 21], relax: 1.9, rel: [0.42, 0.85], steerIn: 7.5, steerOut: 12, avoid: 1.15, grip: 9.5, lateral: 0.34, vertical: 0.62, solid: 0.62, body: 0.86, soft: 1, bump: 0.30, drag: 0.0037, lift: 1.5, gAir: 8.3, airBrace: 0.62, auto: 0.9, spin: 6.6, hold: true, okErr: 1.25, snap: 1.5, spill: 0.50 },
-  hard: { turn: [1.7, 0.95, 4, 21], relax: 1, rel: [0.6, 1.1], steerIn: 6.5, steerOut: 9, avoid: 0, grip: 11.5, lateral: 0.62, vertical: 0.8, solid: 1, body: 1, soft: 0, bump: 1, drag: 0.0033, lift: 0.5, gAir: 9.81, airBrace: 0, auto: 0, spin: 6.2, hold: false, okErr: 0.85, snap: 0.8, spill: 1 },
+  normal: { turn: [1.55, 0.86, 4, 21], relax: 1.9, rel: [0.42, 0.85], steerIn: 7.5, steerOut: 12, avoid: 1.15, grip: 9.5, lateral: 0.34, vertical: 0.62, solid: 0.62, body: 0.86, soft: 1, bump: 0.30, drag: 0.0037, lift: 1.5, gAir: 8.3, airBrace: 0.62, auto: 0.9, spin: 6.6, hold: true, okErr: 1.25, snap: 1.5, spill: 0.50, flip: [5.0, 8.2], flipErr: 1.0, flipBrace: 0.92, fallBrace: 0.25 },
+  hard: { turn: [1.7, 0.95, 4, 21], relax: 1, rel: [0.6, 1.1], steerIn: 6.5, steerOut: 9, avoid: 0, grip: 11.5, lateral: 0.62, vertical: 0.8, solid: 1, body: 1, soft: 0, bump: 1, drag: 0.0033, lift: 0.5, gAir: 9.81, airBrace: 0, auto: 0, spin: 6.2, hold: false, okErr: 0.85, snap: 0.8, spill: 1, flip: [6.3, 6.3], flipErr: 0.7, flipBrace: 0.4, fallBrace: 0 },
 };
 const TAU = Math.PI * 2, wrap = (a) => a - TAU * Math.round(a / TAU);
 export const TRICK = (n) => (n <= 0 ? 0 : [0, 1000, 2500, 4500][Math.min(n, 3)] + Math.max(0, n - 3) * 2000);
+export const FLIP = (n) => (n <= 0 ? 0 : [0, 1500, 3500, 6000][Math.min(n, 3)] + Math.max(0, n - 3) * 2500); // 縦回転
+const CROSS = 500;                                // ひねりと縦回転を同時に決めたときの上乗せ（回数の積 × 500）
 
 export class Sim {
   constructor(course, level = 'normal') {
     this.c = course; this.level = level; this.o = LEVELS[level];
     this.mikans = new Mikans();
-    this.input = { steer: 0, tuck: false, brake: false };
+    this.input = { steer: 0, tuck: false, brake: false, flip: 0 };   // flip: 1 = 前まわり、-1 = 後ろまわり（空中で新しく押したときだけ、呼ぶ側が立てる）
     this.events = [];
     this.n = [0, 1, 0];
     this.reset();
@@ -42,6 +46,7 @@ export class Sim {
     this.loose = [];
     this.result = null; this.vgap = 0; this.o = LEVELS[this.level];
     this.spin = 0; this.spinV = 0; this.tricks = []; this.trickScore = 0; this.nears = 0; this.nearCool = 0; this.wob = 0; this.eta = 0; this.etaT = 0; this.stumbles = 0; this.passed = new Set();
+    this.flip = 0; this.flipV = 0; this.flipDir = 0; this.flipTo = 0; this.off = [0, 0, 0];   // 縦回転: いまの角度（+ = 後ろまわり）、速さ、向き、何回転めまで回るか、中心を変えたぶんのずれ
     this.events.length = 0;
     this.R = [1, 0, 0, 0, 1, 0, 0, 0, 1];
     this.basis();
@@ -55,7 +60,7 @@ export class Sim {
 
   // 行列（列 = 右・上・後ろ）。前は -z
   basis() {
-    const yaw = this.psi + this.spin, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(this.pitch), sp = Math.sin(this.pitch), cr = Math.cos(this.roll), sr = Math.sin(this.roll);
+    const pit = this.pitch + this.flip, yaw = this.psi + this.spin, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pit), sp = Math.sin(pit), cr = Math.cos(this.roll), sr = Math.sin(this.roll);
     // R = Ry(-psi) * Rx(pitch) * Rz(-roll)
     const R = this.R;
     const a = [cr, sr, 0, -sr, cr, 0, 0, 0, 1];                       // Rz(-roll) 行優先
@@ -63,12 +68,20 @@ export class Sim {
     const c = [cy, 0, -sy, 0, 1, 0, sy, 0, cy];                       // Ry(-psi)
     const m = (A, B) => { const o = new Array(9); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) o[i * 3 + j] = A[i * 3] * B[j] + A[i * 3 + 1] * B[3 + j] + A[i * 3 + 2] * B[6 + j]; return o; };
     const o = m(m(c, b), a); for (let i = 0; i < 9; i++) R[i] = o[i];
+    const q = this.off; if (!this.flip) { q[0] = q[1] = q[2] = 0; return; }
+    // 縦に回っている間は、底ではなく PIVOT の高さ・天板の真ん中を中心に回す
+    const c0 = Math.cos(this.pitch), s0 = Math.sin(this.pitch), y0 = c0 * cr * PIVOT - s0 * TABLE_Z, z0 = s0 * cr * PIVOT + c0 * TABLE_Z, x0 = sr * PIVOT;
+    q[0] = cy * x0 - sy * z0; q[1] = y0; q[2] = sy * x0 + cy * z0; for (let i = 0; i < 3; i++) q[i] -= R[i * 3 + 1] * PIVOT + R[i * 3 + 2] * TABLE_Z;
+    // 地面の近くでは、いちばん低い角が地面に乗るまで持ち上げる（箱がごろんと転がるのと同じ）
+    const N = this.n, p = this.p, gap = p[1] - this.c.height(p[0], p[2]); if (gap > 3) return; let low = 0;
+    for (const [y, z] of HULL) low = Math.min(low, gap + ((q[0] + R[1] * y + R[2] * z) * N[0] + (q[1] + R[4] * y + R[5] * z) * N[1] + (q[2] + R[7] * y + R[8] * z) * N[2]) / N[1]);
+    q[1] -= low;
   }
   toWorld(l, out) {
-    const R = this.R, p = this.p, y = l[1] + this.susp;
-    out[0] = p[0] + R[0] * l[0] + R[1] * y + R[2] * l[2];
-    out[1] = p[1] + R[3] * l[0] + R[4] * y + R[5] * l[2];
-    out[2] = p[2] + R[6] * l[0] + R[7] * y + R[8] * l[2];
+    const R = this.R, p = this.p, q = this.off, y = l[1] + this.susp;
+    out[0] = p[0] + q[0] + R[0] * l[0] + R[1] * y + R[2] * l[2];
+    out[1] = p[1] + q[1] + R[3] * l[0] + R[4] * y + R[5] * l[2];
+    out[2] = p[2] + q[2] + R[6] * l[0] + R[7] * y + R[8] * l[2];
     return out;
   }
   contactNormal(out) {
@@ -100,7 +113,7 @@ export class Sim {
     if (run) this.t += dt;
     const want = run ? clamp(inp.steer, -1, 1) : 0;
     this.steer = damp(this.steer, want, Math.abs(want) > Math.abs(this.steer) ? O.steerIn : O.steerOut, dt);
-    this.brace = damp(this.brace, run && inp.brake ? 1 : run ? (this.air && this.airT > 0.1 ? O.airBrace : 0) : 0.8, 11, dt);
+    this.brace = damp(this.brace, run && inp.brake ? 1 : run ? (this.flip ? (this.flipDir ? Math.max(O.flipBrace, O.airBrace) : O.fallBrace) : this.air && this.airT > 0.1 ? O.airBrace : 0) : 0.8, 11, dt);
     this.tuck = damp(this.tuck, run && inp.tuck && !inp.brake ? 1 : 0, 6, dt);
     const d = -p[2];
     let sp = Math.hypot(v[0], v[1], v[2]);
@@ -153,7 +166,7 @@ export class Sim {
       vs += dvs;
       if (vf > 0 && run) vf = Math.sqrt(Math.max(0, lerp(vf * vf, e0 - vs * vs, c.keep ?? 0.62)));   // 曲がっても勢いを残す
       const soft = c.limits ? 0 : smooth(w - 1, w + 5, Math.abs(off));
-      const mu = 0.035 + 0.12 * soft + 0.012 * Math.abs(vs) * 0.3;
+      const mu = (c.mu ?? 0.035) + 0.12 * soft + 0.012 * Math.abs(vs) * 0.3;
       let dec = mu * G * n[1] + lerp(O.drag, 0.0019, this.tuck) * vf * vf;
       if (soft > 0) dec += 0.0045 * soft * vf * vf;
       this.brakeAmt = damp(this.brakeAmt, run && inp.brake ? 1 : 0, 9, dt);
@@ -171,6 +184,7 @@ export class Sim {
       v[0] *= k; v[2] *= k;
       v[0] += Math.cos(this.psi) * this.steer * 0.8 * dt;
       if (run) this.twist(dt, want);
+      if (run && inp.flip || this.flipDir) this.somersault(dt, run ? inp.flip : 0);
       this.airT += dt; this.airTotal += dt;
     }
     p[0] += v[0] * dt; p[1] += v[1] * dt; p[2] += v[2] * dt;
@@ -185,6 +199,9 @@ export class Sim {
     if (!this.air && this.spin) { // 着地で残った向きは、すべりながら戻す
       this.spinV = 0; this.spin = Math.abs(this.spin) < 0.004 ? 0 : damp(this.spin, 0, 5.5, dt);
     }
+    if (this.flip && !(this.air && this.flipDir)) { // 着地で残った傾きは、ごろんと起き上がって戻す
+      const a = Math.abs(this.flip); this.flipV = -Math.sign(this.flip) * Math.min(7.2, a * 9); this.flip = a < 0.006 ? 0 : this.flip + this.flipV * dt; if (!this.flip) this.flipV = 0;
+    }
     this.wob = Math.max(0, this.wob - dt);
 
     // 地面。通ってきた側の傾きを使う（ジャンプ台のふちで下を向かないように）
@@ -198,7 +215,7 @@ export class Sim {
         const imp = -vn;
         if (this.airT > 0.12 && imp > 0.5) { this.emit('land', { v: imp, air: this.airT }); this.sv -= Math.min(imp, 9) * 0.42; this.jolt = Math.max(this.jolt, Math.min(1, imp / 9)); }
         this.maxAir = Math.max(this.maxAir, this.airT);
-        if (run && this.airT > 0.3) this.judge();
+        if (run && (this.airT > 0.3 || this.flipDir)) this.judge(); else this.upright();
         if (vn < 0) { v[0] -= n[0] * vn; v[1] -= n[1] * vn; v[2] -= n[2] * vn; }
       }
     } else if (gap > 0.045) {
@@ -251,15 +268,32 @@ export class Sim {
     }
     this.spinV = clamp(this.spinV, -O.spin * 1.15, O.spin * 1.15); this.spin += this.spinV * dt;
   }
+  // 空中の縦回転。一度押すと 1 回転ぶん決まり、押し続けると続けて回る。want: 1 = 前、-1 = 後ろ
+  somersault(dt, want) {
+    const [w0, w1] = this.o.flip, soft = this.o.hold, eta = this.eta, need = (a, w) => a / w + 0.10;
+    if (!this.flipDir) { // 標準: 回りきれない低いジャンプでは、回りはじめない
+      if (!want || this.airT < 0.06 || Math.abs(this.flip) > 0.3 || (soft && eta < need(TAU - this.o.flipErr * 0.6, w1))) return;
+      this.flipDir = want; this.flipTo = 1; this.emit('flip', { dir: want });
+    }
+    const s = -this.flipDir; let left = TAU * this.flipTo - this.flip * s;   // 前まわりは、前が下がる向き（-）
+    if (left < 1.3 && want === this.flipDir && (!soft || eta > need(TAU + left, w1 * 0.88))) { this.flipTo++; left += TAU; }
+    // 標準: 残りの時間に合わせて、回る速さを加減する
+    const w = soft ? clamp((left - 0.25) / Math.max(0.06, eta - 0.10), w0, w1) : w0, v = this.flipV * s;
+    const a = left < 0.13 * v ? 210 * left - 27 * v : (w - v) * 13;
+    this.flipV = s * clamp(v + a * dt, 0, w1); this.flip += this.flipV * dt;
+  }
+  // 縦の角度を、いちばん近い（大きく逆さなら、回ってきた向きの先の）正面からのずれに直す
+  upright() { let e = wrap(this.flip); const s = -this.flipDir; if (this.flipDir && e * s > 1.75) e -= s * TAU; this.flip = Math.abs(e) < 1e-6 ? 0 : e; this.flipDir = this.flipTo = 0; return e; }
   // このまま飛ぶと何秒後に着くか
   landIn() { const p = this.p, v = this.v, g = this.o.gAir; for (let t = 0.05; t < 5; t += 0.05) if (p[1] + v[1] * t - g * t * t / 2 <= this.c.height(p[0] + v[0] * t, p[2] + v[2] * t)) return t; return 5; }
   judge() {
     const n = Math.round(Math.abs(this.spin) / TAU), e = Math.abs(wrap(this.spin)), O = this.o, dir = Math.sign(this.spin);
     this.spin = wrap(this.spin);
-    if (e <= O.okErr) { if (n > 0) { const pts = TRICK(n); this.tricks.push({ n, pts }); this.trickScore += pts; this.emit('trick', { n, dir, pts, deg: n * 360 }); } else if (this.airT > 0.9) this.emit('clean', { air: this.airT }); return; }
+    const fd = this.flipDir, m = fd ? Math.round(Math.abs(this.flip) / TAU) : 0, fe = Math.abs(this.upright()), okF = !fd || fe <= O.flipErr;
+    if (e <= O.okErr && okF) { if (n > 0 || m > 0) { const pts = TRICK(n) + FLIP(m) + n * m * CROSS; this.tricks.push({ n, pts, m }); this.trickScore += pts; this.emit('trick', { n, dir, pts, deg: n * 360, m, fd }); } else if (this.airT > 0.9) this.emit('clean', { air: this.airT }); return; }
     // 半端な向き: よろけて、みかんがこぼれる
-    this.stumbles++; this.wob = 1.1; this.jolt = 1; const k = 0.88; for (let i = 0; i < 3; i++) this.v[i] *= k; this.rv += dir * 3.4; this.pv -= 1.6; this.sv -= 1.6;
-    this.toss(this.gLocal ? [dir * 1, 0, -0.6] : [0, 0, 0], 2.0 * O.spill, 0.95); this.emit('stumble', { deg: Math.round(Math.abs(this.spin) * 57.3), n });
+    this.stumbles++; this.wob = 1.1; this.jolt = 1; const k = okF ? 0.88 : 0.88 - 0.05 * Math.min(fe, 3); for (let i = 0; i < 3; i++) this.v[i] *= k; this.rv += dir * 3.4; this.pv -= 1.6; this.sv -= 1.6;
+    this.toss(this.gLocal ? [dir * 1, 0, -0.6] : [0, 0, 0], 2.0 * O.spill, 0.95); this.emit('stumble', { deg: Math.round(Math.abs(this.spin) * 57.3), n, flip: okF ? 0 : Math.round(fe * 57.3) });
   }
   // かごの中身を [x,z] へはじく（天板の座標）
   toss(d, k, up = 0.42) { for (const m of this.mikans.list) if (m.st === 0 && !m.a) { const s = 0.55 + 0.9 * ((m.i * 7) % 12) / 12; m.v[0] += d[0] * k * s; m.v[1] += k * up * s; m.v[2] += d[2] * k * s; } }
@@ -334,7 +368,7 @@ export class Sim {
       const o = S[i], fx = Math.sin(this.psi), fz = -Math.cos(this.psi), or = o.r * O.solid; let dx = 0, dz = 0, R = 0, d2 = 1e9, q = -1;
       for (const [k, r0] of BODY) { const r = r0 * O.body; const ex = p[0] + fx * k - o.x, ez = p[2] + fz * k - o.z, e2 = ex * ex + ez * ez, m = Math.sqrt(e2) - r; if (!R || m < q) { q = m; dx = ex; dz = ez; R = or + r; d2 = e2; } }
       // 間一髪: 当たらずに、すぐわきを速く抜けた
-      if (run && d2 > R * R && q < or + 0.95 && Math.abs(o.d - d) < 0.7 && this.speed > 13 && !this.passed.has(o)) { this.passed.add(o); if (o.type !== 'torii' && this.nearCool <= 0 && this.hitCool <= 0) { this.nears++; this.nearCool = 0.5; this.emit('near', { side: dx > 0 ? -1 : 1, v: this.speed }); } }
+      if (run && d2 > R * R && q < or + 0.95 && Math.abs(o.d - d) < 0.7 && this.speed > 13 && !this.passed.has(o)) { this.passed.add(o); if (o.type !== 'torii' && o.type !== 'rib' && this.nearCool <= 0 && this.hitCool <= 0) { this.nears++; this.nearCool = 0.5; this.emit('near', { side: dx > 0 ? -1 : 1, v: this.speed }); } }
       if (d2 > R * R) continue; this.passed.add(o);
       if (o.type === 'rock' && p[1] > o.y + o.s * 0.95) continue; if (o.h && p[1] > o.y + o.h) continue;
       const l = Math.sqrt(d2) || 0.01; let nx = dx / l, nz = dz / l, push = R - l;
@@ -404,6 +438,7 @@ export class Sim {
     // 横の力は少しやさしくする（かごに布が敷いてある想定）
     const O = this.o, wx = -a[0] * O.lateral, wy = -G - a[1] * O.vertical - (this.rum ? Math.sin(this.rph * TAU) * this.rum * this.c.shake : 0), wz = -a[2] * O.lateral;
     const g = [R[0] * wx + R[3] * wy + R[6] * wz, R[1] * wx + R[4] * wy + R[7] * wz, R[2] * wx + R[5] * wy + R[8] * wz];
+    if (this.flipDir) g[1] -= this.flipV * this.flipV * (PIVOT - TABLE_Y);   // バケツを振り回すのと同じ。空中で回っている間は、逆さでも天板へ押しつけられる
     this.gLocal = g;
     const brace = this.state === 'finish' ? 1 : this.brace;
     this.mikans.auto = this.state === 'run' && !this.air && this.wob <= 0 && Math.hypot(g[0], g[2]) < 3.4 ? O.auto : 0;
@@ -413,7 +448,8 @@ export class Sim {
   // 天板から落ちたみかんは雪の上へ
   release(m) {
     const w = this.toWorld([m.p[0], m.p[1] + TABLE_Y, m.p[2] + TABLE_Z], [0, 0, 0]), R = this.R, u = m.v;
-    const v = [0, 1, 2].map((k) => this.v[k] + R[k * 3] * u[0] + R[k * 3 + 1] * u[1] + R[k * 3 + 2] * u[2]);
+    const h = m.p[1] + TABLE_Y - PIVOT, W = this.flipV;                    // 縦に回っていれば、その勢いも持って離れる
+    const v = [0, 1, 2].map((k) => this.v[k] + R[k * 3] * u[0] + R[k * 3 + 1] * (u[1] - W * m.p[2]) + R[k * 3 + 2] * (u[2] + W * h));
     this.loose.push({ m, p: w, v, q: m.q.slice(), w: [m.w[0], m.w[1], m.w[2]], rest: false });
     this.emit('lost', { x: w[0], y: w[1], z: w[2], left: this.mikans.left });
   }

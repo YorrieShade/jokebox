@@ -25,6 +25,8 @@ export class Fx {
           #ifdef TOWN
           amb=(vec3(0.17,0.22,0.42)+uLamp*0.55)*(0.75+0.5*c.r); sun=vec3(0.50,0.24,0.20)*pow(s,3.0);
           gl_FragColor=vec4(mix(amb+sun, vec3(0.42,0.44,0.52), vB.z), a);
+          #elif defined(STORE)
+          gl_FragColor=vec4(mix((vec3(0.10,0.11,0.15)+uLamp*1.5)*(0.75+0.5*c.r), vec3(0.62,0.58,0.54), vB.z), a);
           #else
           gl_FragColor=vec4(mix(amb+sun*mix(0.35,1.0,uSunVis), vec3(0.8,0.85,0.95), vB.z), a);
           #endif
@@ -46,12 +48,14 @@ export class Fx {
       fragmentShader: `${LIGHT}varying float vA; varying vec2 vQ; varying vec3 vV; void main(){ vec3 d=(vec4(normalize(vV),0.0)*viewMatrix).xyz; float s=max(dot(d,SUN_DIR),0.0); float a=(1.0-smoothstep(0.2,1.0,abs(vQ.x)))*(1.0-smoothstep(0.6,1.0,abs(vQ.y))); 
         #ifdef TOWN
         gl_FragColor=vec4((vec3(0.24,0.28,0.42)+vec3(0.8,0.4,0.25)*pow(s,8.0))*a*vA,1.0);
+        #elif defined(STORE)
+        gl_FragColor=vec4(vec3(0.42,0.42,0.50)*a*vA,1.0);
         #else
         gl_FragColor=vec4((vec3(0.35,0.42,0.6)+vec3(1.0,0.6,0.3)*(0.8+9.0*pow(s,6.0)))*a*vA,1.0);
         #endif
       }` });
     const fl = new THREE.Mesh(fg, this.flakeM); fl.frustumCulled = false; fl.renderOrder = 21; this.group.add(fl);
-    this.acc = 0; this.st = 0; this.w = [0, 0, 0];
+    this.acc = 0; this.st = 0; this.w = [0, 0, 0]; this.out = 1; // out: 雪の上か（建物の中では、雪けむりが立たない）
   }
   reset() { for (const q of this.p) q.a = 0; }
   spawn(x, y, z, vx, vy, vz, size, grow, life, op, col = 0, grav = 1) {
@@ -59,18 +63,19 @@ export class Fx {
     q.a = 1; q.l = life; q.x = x; q.y = y; q.z = z; q.vx = vx; q.vy = vy; q.vz = vz; q.s = size; q.g = grow; q.r = Math.random() * 6.28; q.k = (Math.random() - 0.5) * 2; q.o = op; q.c = col; q.gv = grav;
   }
   burst(x, y, z, v, n, vel = [0, 0, 0]) {
+    n *= 0.25 + 0.75 * this.out;
     for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, s = v * (0.25 + Math.random()); this.spawn(x + Math.cos(a) * 0.4, y + 0.1, z + Math.sin(a) * 0.4, vel[0] * 0.45 + Math.cos(a) * s, 0.6 + Math.random() * v * 0.8, vel[2] * 0.45 + Math.sin(a) * s, 0.16 + Math.random() * 0.24, 1.0 + Math.random() * 1.2, 0.7 + Math.random() * 0.9, 0.5); }
   }
   // 着地: 畳のふちから外へ低く広がる。こたつの上にはかぶせない
   skirt(sim, k) {
-    const n = Math.round((14 + 40 * k) * this.max / MAXP), v = sim.v, w = this.w;
+    const n = Math.round((14 + 40 * k) * this.max / MAXP * (0.3 + 0.7 * this.out)), v = sim.v, w = this.w;
     for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, c = Math.cos(a), s = Math.sin(a), q = 1 / Math.max(Math.abs(c) / 1.05, Math.abs(s) / 1.15); sim.toWorld([c * q, 0.02, s * q], w); const R = sim.R, o = 1.6 + Math.random() * (1.5 + 3.5 * k), ox = (R[0] * c + R[2] * s) * o, oz = (R[6] * c + R[8] * s) * o, h = 0.70 + Math.random() * 0.22;
       this.spawn(w[0], w[1], w[2], v[0] * h + ox, v[1] * h + 0.4 + Math.random() * 1.5 * k, v[2] * h + oz, 0.10 + Math.random() * 0.14, 0.9 + Math.random() * 0.8, 0.5 + Math.random() * 0.6, 0.42); }
   }
   step(dt, sim, cup, mouth) {
     const v = sim.v, sp = sim.speed, w = this.w, R = Math.random;
     if (!sim.air && sp > 2) { // すべり: 両わきと後ろから
-      const slip = Math.abs(sim.slip), rate = Math.min(640, sp * 12.0 + slip * 62 + sim.brakeAmt * sp * 7 + (sim.state === 'finish' ? sp * 14 : 0)) * (this.max / MAXP);
+      const slip = Math.abs(sim.slip), rate = this.out * Math.min(640, sp * 12.0 + slip * 62 + sim.brakeAmt * sp * 7 + (sim.state === 'finish' ? sp * 14 : 0)) * (this.max / MAXP);
       this.acc += rate * dt;
       while (this.acc > 1) {
         this.acc--; const side = slip > 1.2 && R() < 0.75 ? Math.sign(sim.slip) : R() < 0.5 ? -1 : 1, zz = -0.9 + Math.sqrt(R()) * 2.05;
@@ -83,7 +88,7 @@ export class Fx {
     // 湯気と白い息
     this.st += dt;
     if (cup && this.st > 0.09) { this.st = 0; if (sp < 9) this.spawn(cup[0], cup[1], cup[2], v[0] * 0.95 + (R() - 0.5) * 0.05, v[1] * 0.95 + 0.16, v[2] * 0.95, 0.022, 0.09, 1.3, 0.13, 0.35, -0.02);
-      const b = (U.uTime.value * 0.30) % 1; if (mouth && b < 0.26 && sp < 14) this.spawn(mouth[0], mouth[1], mouth[2], v[0] * 0.92 + mouth[3] * 0.4, v[1] * 0.92 + 0.05, v[2] * 0.92 + mouth[5] * 0.4, 0.03, 0.30, 1.2, 0.16, 0.3, -0.01); }
+      const b = (U.uTime.value * 0.30) % 1; if (mouth && this.out > 0.5 && b < 0.26 && sp < 14) this.spawn(mouth[0], mouth[1], mouth[2], v[0] * 0.92 + mouth[3] * 0.4, v[1] * 0.92 + 0.05, v[2] * 0.92 + mouth[5] * 0.4, 0.03, 0.30, 1.2, 0.16, 0.3, -0.01); }
     const A = this.A.array, B = this.B.array;
     for (let i = 0; i < this.max; i++) {
       const q = this.p[i], j = i * 4; if (q.a <= 0) { B[j] = 0; continue; }

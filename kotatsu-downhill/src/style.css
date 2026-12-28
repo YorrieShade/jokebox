@@ -87,7 +87,7 @@ dt{font-weight:600}dl.sp{display:none}
 #call{top:19%;transform:translateY(8px)}#call.on{opacity:1;transform:none}
 #call b{display:block;font-family:var(--m);font-weight:600;font-size:min(8.6vw,62px);letter-spacing:.06em;line-height:1.2}#call span{display:block;font-size:18px;margin-top:4px}
 #call.mini b{font-size:27px}#call.bad b{font-size:min(6.6vw,42px)}
-#deg{top:34%;font-size:46px;font-weight:300;font-variant-numeric:tabular-nums}#deg.on{opacity:.95}
+#deg{top:34%;font-size:46px;font-weight:300;font-variant-numeric:tabular-nums}#deg.on{opacity:.95}#deg.v{top:21%;font-size:min(6vw,40px)}
 #hint{top:27%;font-size:20px;line-height:1.7;font-weight:600;transform:translateY(8px)}#hint.on{opacity:1;transform:none}
 #hint kbd{font:inherit;display:inline-block;min-width:1.9em;padding:1px 9px;margin:0 3px;border:1.5px solid #fbf7ef;border-radius:5px;background:rgba(20,26,52,.45)}
 #sub,#hint,#call{text-shadow:0 1px 3px rgba(10,14,34,.85),0 0 16px rgba(10,14,34,.6),0 0 40px rgba(10,14,34,.35)}#sub{bottom:5%;font-family:var(--m);font-size:21px;letter-spacing:.08em}#sub.on{opacity:1}
@@ -99,10 +99,13 @@ dt{font-weight:600}dl.sp{display:none}
 @media (max-aspect-ratio:1/1){#hint{font-size:17px;top:23%;padding:0 18px}#sub{bottom:19%;font-size:18px}#call{top:15%}.goal{font-size:15px}[data-mode=result] #sub{bottom:auto;top:9%;left:0}.intro .br{transform:translate(calc(-50vw + 50% + var(--r)),-20vh) scale(1.35)}#result .row{margin-bottom:12px;gap:20px}}
 @media (max-height:460px){#rule{font-size:32px;top:14%}#call{top:12%}#call b{font-size:38px}#call span{font-size:15px}#hint{font-size:16px;top:16%}#deg{font-size:34px;top:30%}#sub{font-size:16px;bottom:6%}.goal{font-size:14px;margin-bottom:9px}.lost b{font-size:32px}.lost span{font-size:14px}#result .row{margin-bottom:7px}#r-word{margin-bottom:6px}.lv button{padding:7px 13px}.big b{font-size:32px}}
 
-.pick{display:flex;gap:10px;flex-wrap:wrap}
+.pick{display:flex;gap:10px;flex-wrap:wrap}.lv button{white-space:nowrap}
 #hint{text-wrap:balance;word-break:auto-phrase}
 @media (max-aspect-ratio:1/1){
  #title h1{top:7vh;font-size:min(6.5vh,51px)}#title .lead{top:8vh;right:calc(7vw + min(6.5vh,51px) + 14px)}
  .goal{font-size:13.5px;margin-bottom:12px}.goal i{width:14px;height:12px}.goal i:nth-child(3){margin-right:7px}
  .how .start,#result .start{gap:12px}#result .start{margin-top:2px}#result .row{margin-bottom:9px}#r-word{margin-bottom:10px;line-height:1.5}#result #again{padding:11px 26px}.lv button{padding:9px 15px}
 }
+/* 百貨店は天井が明るいので、文字の影を濃くする */
+[data-course=depart] #hud,[data-course=depart] #deg{text-shadow:0 1px 3px rgba(40,20,8,.9),0 0 14px rgba(40,20,8,.75),0 0 34px rgba(40,20,8,.45)}[data-course=depart] #deg{font-weight:500}
+[data-course=depart] #hud::before{content:"";position:fixed;z-index:-1;left:0;right:0;top:0;height:120px;background:linear-gradient(rgba(38,20,8,.55),rgba(38,20,8,.32) 45%,transparent)}

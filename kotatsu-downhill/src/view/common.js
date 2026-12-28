@@ -6,9 +6,12 @@ export const SUN = new THREE.Vector3(Math.sin(AZ) * Math.cos(EL), Math.sin(EL), 
 export const SUN_COL = new THREE.Color(1.0, 0.64, 0.35);
 // 街は日の沈んだ直後。残照は海の上（進む先のやや右）、低く赤い
 export const TSUN = new THREE.Vector3(Math.sin(0.33) * Math.cos(0.10), Math.sin(0.10), -Math.cos(0.33) * Math.cos(0.10)).normalize();
+// 百貨店は、天井の明かり。真上から、少し手前へ
+export const CEIL = new THREE.Vector3(0.28, 1, 0.42).normalize();
 export const U = {
   uLamp: { value: new THREE.Vector3() },                       // こたつの所にとどく、街の明かり
   uLight: { value: null }, uLightRect: { value: new THREE.Vector4(-80, 60, 150, 910) }, // 街の明かりを地面に焼いた地図: x0, z0(手前), 幅, 奥行き
+  uZone: { value: null }, uShake: { value: 0 },                 // 百貨店: 場所ごとの明るさと、うつわの鳴りぐあい
   uTime: { value: 0 },
   uSunVis: { value: 1 },       // こたつに日が当たっているか（木かげで下がる）
   uSnowTex: { value: null },
@@ -19,19 +22,23 @@ export const U = {
 };
 export const v3 = (v) => `vec3(${v.x.toFixed(5)},${v.y.toFixed(5)},${v.z.toFixed(5)})`;
 
-// こたつ・人・雪けむりは両コースで使い回す。街のときは材質に TOWN を立てて、光の向きと色を切り替える
+// こたつ・人・雪けむりは全コースで使い回す。街なら TOWN、百貨店なら STORE を材質に立てて、光の向きと色を切り替える
 export const LIGHT = `
 #ifndef SUN_DIR
 #ifdef TOWN
 #define SUN_DIR ${v3(TSUN)}
 #define SUN_RGB vec3(0.62,0.34,0.36)
+#elif defined(STORE)
+#define SUN_DIR ${v3(CEIL)}
+#define SUN_RGB vec3(0.34,0.28,0.21)
 #else
 #define SUN_DIR ${v3(SUN)}
 #define SUN_RGB ${v3(new THREE.Vector3(SUN_COL.r, SUN_COL.g, SUN_COL.b))}
 #endif
 #endif
 `;
-export const setTown = (root, on) => root.traverse((o) => { for (const m of o.material ? [].concat(o.material) : []) { const h = !!m.defines?.TOWN; if (h === !!on) continue; m.defines = { ...(m.defines || {}) }; if (on) m.defines.TOWN = 1; else delete m.defines.TOWN; m.needsUpdate = true; } });
+const FLAG = { town: 'TOWN', depart: 'STORE' };
+export const setPlace = (root, id) => root.traverse((o) => { for (const m of o.material ? [].concat(o.material) : []) { const f = FLAG[id], h = m.defines?.TOWN ? 'TOWN' : m.defines?.STORE ? 'STORE' : undefined; if (h === f) continue; m.defines = { ...(m.defines || {}) }; if (h) delete m.defines[h]; if (f) m.defines[f] = 1; m.needsUpdate = true; } });
 
 // 空気のかすみ: 太陽の方向ほど金色に、反対側ほど青く
 export const AIR = LIGHT + /* glsl */`
@@ -47,6 +54,9 @@ vec3 applyAir(vec3 col, vec3 vp, mat4 vm, float dens){
   float f = 1.0-exp(-pow(dist*dens,1.15));
   return mix(col, airColor(dir), f*0.93);
 }
+#elif defined(STORE)
+vec3 airColor(vec3 dir){ return vec3(0.40,0.32,0.24); }
+vec3 applyAir(vec3 col, vec3 vp, mat4 vm, float dens){ return mix(col, airColor(vp), 1.0-exp(-pow(length(vp)*0.0024,1.25))); }
 #else
 vec3 airColor(vec3 dir){
   float s = max(dot(dir, ${v3(SUN)}), 0.0);
@@ -100,7 +110,7 @@ export function dyn(mat, { rim = 0.5, wrap = 0.0, extra = null, tint = null } = 
         float back = saturate(dot(-V,Ls)*0.6+0.4);
         totalEmissiveRadiance += SUN_RGB*fr*back*saturate(dot(normal,Ls)*0.7+0.5)*uSunVis*${rim.toFixed(2)}*(0.25+${col});
         ${wrap > 0 ? `totalEmissiveRadiance += ${col}*vec3(1.0,0.55,0.25)*saturate((dot(normal,Ls)+0.55)/1.55)*uSunVis*${wrap.toFixed(2)};` : ''}
-        #ifdef TOWN
+        #if defined(TOWN) || defined(STORE)
         totalEmissiveRadiance += ${col}*uLamp*(0.55+0.45*(vec4(normal,0.0)*viewMatrix).y);
         #endif
       }\n` + (extra?.fEmis || ''),

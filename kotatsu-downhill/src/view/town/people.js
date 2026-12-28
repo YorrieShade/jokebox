@@ -30,7 +30,7 @@ function parts(o) {
   L.head = merge(H); const E = []; for (const s of [-1, 1]) E.push(paint(S(0.0205, 10, 8).scale(1, 1.05, 0.42).translate(s * 0.038, 0, 0.0), 0xf4efe6), paint(S(0.0135, 8, 7).scale(1, 1.05, 0.5).translate(s * 0.038, 0, 0.0065), 0x0d0a09)); L.eye = merge(E); L.brow = merge([-1, 1].map((s) => paint(B(0.040, 0.0085, 0.012).rotateZ(s * -0.12).translate(s * 0.039, 0, 0), dark(hr, 0.8)))); return L;
 }
 // 二度見の時間割（秒）。[気づく, 前へ戻る, 待ち, もう一度]
-const T1 = 0.24, T2 = 0.84, T3 = 1.12, T4 = 1.52, SNAP = 0.13;
+export const T1 = 0.24, T2 = 0.84, T3 = 1.12, T4 = 1.52, SNAP = 0.13;
 export function look(t) { // t: 気づいてからの秒。h 頭 b 体 w 足もと l 前のめり e 目 a ためこみ
   if (t < 0) return { h: 0, b: 0, w: 0, l: 0, e: 0, n: 0, s: 0 }; const o = { h: 0, b: 0, w: 0, l: 0, e: 0, n: 0, s: 0 };
   if (t < T4 - 0.10) { const i = 1 - Math.pow(1 - clamp(t / T1, 0, 1), 3), k = 1 - smooth(T2, T3, t); o.h = i * k; o.b = 0.55 * smooth(0.05, 0.40, t) * k; o.n = 0.05 * smooth(T3 - 0.1, T3 + 0.1, t); return o; }           // 1回め: 何気なく。前へ戻って、すまし顔
@@ -38,7 +38,7 @@ export function look(t) { // t: 気づいてからの秒。h 頭 b 体 w 足も�
   const q = t - T4, sp = (x, d) => { const u = clamp((q - d) / x, 0, 9); return u < 1 ? u * u * (3 - 2 * u) * 1.10 : 1 + 0.10 * Math.exp(-(u - 1) * 1.3) * Math.cos((u - 1) * 2.4); }; o.h = lerp(-0.12, 1, 1) * sp(SNAP, 0); o.b = sp(SNAP * 1.5, 0.045); o.w = sp(SNAP * 2.6, 0.10); o.l = sp(SNAP * 1.7, 0.05); o.e = 1; o.n = -0.05; o.s = sp(0.2, 0.06); return o; // 2回め: ばっ
 }
 
-const BONES = 20;
+export const BONES = 20;
 export class Person {
   constructor(mat, o) {
     this.o = o; const G = (this.g = new THREE.Group()), add = (p, geo, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); p.add(m); return m; }, grp = (p, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; }; this.add = add; this.grp = grp;

@@ -53,10 +53,11 @@ export class Futon {
     for (let i = 0; i < 200; i++) this.step(1 / 60, [0, -9.8, 0], [0, 0, 0], 0);
     this.x0 = this.x.slice(); this.update();
   }
-  reset() { this.x.set(this.x0); this.px.set(this.x0); }
-  step(dt, g, wind, gust) {
+  reset() { this.x.set(this.x0); this.px.set(this.x0); this.top = 9; }
+  // w: 縦回転の速さ（中心の高さ py・奥行き cz から外へ遠心力）。hold: 回っている間は、すそを天板より上へめくらせない
+  step(dt, g, wind, gust, w2 = 0, py = 0, hold = false) {
     const { x, px, w, f } = this, { floor, cy, cz, hx, hz } = this.o, n = w.length, W = V + 1;
-    this.t += dt; const h = dt / 2, t = this.t;
+    this.t += dt; const h = dt / 2, t = this.t; this.top = hold ? Math.max(cy + 0.03, Math.min(this.top ?? 9, cy + 0.6) - 5 * dt) : (this.top ?? 9) + 2 * dt; const top = this.top; w2 *= w2;
     const w0 = Math.hypot(...wind), kk = Math.min(1, w0 / 9), ws = w0 * kk; wind = wind.map((q) => q * kk);
     // 風: 面にあたる分だけ押す
     f.fill(0);
@@ -76,6 +77,7 @@ export class Futon {
         if (w[i] === 0) continue; const k = i * 3, onF = x[k + 1] < floor + 0.035;
         const d = onF ? 0.80 : 0.975;
         for (let q = 0; q < 3; q++) { const o = x[k + q], vv = clamp((o - px[k + q]) * d, -0.05, 0.05); px[k + q] = o; x[k + q] = o + vv + (g[q] + f[k + q]) * h * h; }
+        if (w2 > 0) { x[k + 1] += w2 * (x[k + 1] - py) * h * h; x[k + 2] += w2 * (x[k + 2] - cz) * h * h; }
         const pk = this.pinK[i]; if (pk > 0) for (let q = 0; q < 3; q++) x[k + q] += (this.pin[k + q] - x[k + q]) * pk;
       }
       for (let it = 0; it < 5; it++) {
@@ -90,7 +92,7 @@ export class Futon {
       // 床・こたつの骨組み・ひざ
       for (let i = 0; i < n; i++) {
         if (w[i] === 0) continue; const k = i * 3; const X = x[k], Z = x[k + 2];
-        const fl = Math.abs(X) < 1.0 && Z > -0.97 && Z < 1.07 ? floor + 0.022 : -0.02; if (x[k + 1] < fl) { x[k + 1] = fl; }
+        const fl = Math.abs(X) < 1.0 && Z > -0.97 && Z < 1.07 ? floor + 0.022 : -0.02; if (x[k + 1] < fl) { x[k + 1] = fl; } else if (x[k + 1] > top) x[k + 1] = top;
         const ox = hx - 0.03 - Math.abs(X), oz = hz - 0.03 - Math.abs(Z - cz);
         if (ox > 0 && oz > 0 && x[k + 1] < cy - 0.01) { if (ox < oz) x[k] += Math.sign(X || 1) * ox; else x[k + 2] += Math.sign(Z - cz || 1) * oz; }
       }
