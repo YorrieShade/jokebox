@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>割烹 建材</title>
+<meta name="description" content="断熱材の大トロ、コンクリートの煮こごり。建材しか出さない割烹で、板前になるゲーム。">
+<meta property="og:title" content="割烹 建材">
+<meta property="og:description" content="断熱材の大トロ、コンクリートの煮こごり。建材しか出さない割烹で、板前になるゲーム。">
+<meta property="og:image" content="thumb.jpg">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23a8321f'/%3E%3Cpath d='M6 9h20v4H6zM6 15h9v4H6zM17 15h9v4h-9zM6 21h20v4H6z' fill='%23efe6d3'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="src/game.js"></script>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<canvas id="fx"></canvas>
+<div id="dark"></div>
+
+<section id="title" class="show">
+  <div class="noren"><span>割</span><span>烹</span><span class="gap"></span><span>建</span><span>材</span></div>
+  <div class="intro">
+    <p class="lead">当店では、<br>建材しか、お出ししておりません。</p>
+    <div class="buttons" id="menu" hidden>
+      <button id="go">のれんをくぐる<small>おまかせ六品・10 分ほど</small></button>
+      <button id="free" class="sub">まかない<small>好きな建材を、好きに切る</small></button>
+    </div>
+    <p id="wait">仕込み中……</p>
+    <p class="best" id="best"></p>
+    <p class="fine">※ 本物の建材は、切ったり、炙ったり、食べたりしないでください。</p>
+  </div>
+</section>
+
+<aside id="slip"><b></b><strong></strong><span></span></aside>
+<div id="hint"></div>
+<div id="mm"></div>
+<div id="gauge"><span></span><div class="bar"><i class="zone"></i><i class="now"></i></div></div>
+<div id="years"><b>0</b><small>年熟成</small><p></p></div>
+<div id="far"></div>
+<div id="bite"></div>
+<div id="tools"></div>
+<div id="talk"><div class="face"></div><div class="words"><b></b><p></p></div><i>▼</i></div>
+<section id="paper"></section>
+<section id="shelf"></section>
+<button id="sound" aria-label="音">音</button>
+<button id="quit">タイトルへ</button>
+<section id="sorry" hidden><h1>本日、休業</h1><p></p><small></small></section>
+</body>
+</html>
