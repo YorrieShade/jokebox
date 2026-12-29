@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "こたつに入ったまま、雪山や坂の街、閉店まぎわの百貨店、凍りかけた川を滑り降りるゲーム",
+  "description": "こたつに入ったまま、雪山や坂の街、閉店まぎわの百貨店、凍りかけた川、夏祭りの終わった海辺の坂を滑り降りるゲーム",
   "scripts": {
     "build": "node build.mjs",
     "test": "node test/sim.mjs 20 && node test/flip.mjs"

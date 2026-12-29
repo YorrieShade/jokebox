@@ -45,8 +45,8 @@ export class Cam {
       T.p.set(p[0] - Math.sin(y) * d, p[1] + (tv ? tv[2] : tall ? 1.72 : 1.34) + 0.10 * Math.sin(a * 1.7), p[2] + Math.cos(y) * d);
       const s2 = tall ? 0 : -0.52; T.l.set(p[0] + Math.sin(y) * 2.2 + Math.cos(y) * s2, p[1] + (tv ? tv[1] : tall ? 1.15 : 0.92), p[2] - Math.cos(y) * 2.2 + Math.sin(y) * s2);
       fov = tall ? 58 : 40;
-    } else { // ゴール: 前の横へ回り込み、夕日を受けた顔と、かごを見る
-      const fv = c.finishView?.[tall ? 1 : 0], e = smooth(0, 3.6, this.mt), ya = lerp(this.fy ?? this.yaw, (this.fy ?? this.yaw) + Math.PI * 0.80 * (this.dirF || 1), e) + 0.05 * Math.sin(this.mt * 0.25), d = lerp(4.0, tall ? 4.0 : 3.25, e) - (tall ? 0.35 : 0.62) * smooth(4, 13, this.mt);
+    } else { // ゴール: 前の横へ回り込み、夕日を受けた顔と、かごを見る。finishView の 4 つめは、どちらに止まっても同じ背景に向ける角度
+      const fv = c.finishView?.[tall ? 1 : 0], e = smooth(0, 3.6, this.mt), ya = lerp(this.fy ?? this.yaw, (this.fy ?? this.yaw) + (fv?.[3] ? Math.PI * (this.dirF < 0 ? fv[3] - 2 : fv[3]) : Math.PI * 0.80 * (this.dirF || 1)), e) + 0.05 * Math.sin(this.mt * 0.25), d = lerp(4.0, tall ? 4.0 : 3.25, e) - (tall ? 0.35 : 0.62) * smooth(4, 13, this.mt);
       T.p.set(p[0] - Math.sin(ya) * d, p[1] + lerp(1.8, fv ? fv[0] : tall ? 1.62 : 1.52, e), p[2] + Math.cos(ya) * d); const s2 = tall ? 0 : 0.62 * e;
       T.l.set(p[0] - Math.cos(ya) * s2, p[1] + lerp(0.8, fv ? fv[1] : tall ? 0.30 : 0.60, e), p[2] - Math.sin(ya) * s2); fov = tall ? 56 : lerp(56, fv ? fv[2] : 44, e);
     }

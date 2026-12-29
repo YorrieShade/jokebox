@@ -29,6 +29,8 @@ export class Fx {
           gl_FragColor=vec4(mix((vec3(0.10,0.11,0.15)+uLamp*1.5)*(0.75+0.5*c.r), vec3(0.62,0.58,0.54), vB.z), a);
           #elif defined(RIVER)
           gl_FragColor=vec4(mix(vec3(0.40,0.52,0.66)*(0.75+0.5*c.r)+vec3(1.0,0.80,0.56)*(0.75+0.5*c.r)*(0.35+2.0*pow(s,3.0)+3.6*pow(s,14.0))*mix(0.30,1.0,uSunVis), vec3(0.82,0.88,0.95), vB.z), a);
+          #elif defined(FEST)
+          gl_FragColor=vec4(mix((vec3(0.075,0.090,0.110)+uLamp*0.75)*vec3(1.0,0.90,0.78)*(0.75+0.5*c.r)+vec3(0.20,0.25,0.28)*pow(s,6.0), vec3(0.30,0.31,0.32), vB.z), a);
           #else
           gl_FragColor=vec4(mix(amb+sun*mix(0.35,1.0,uSunVis), vec3(0.8,0.85,0.95), vB.z), a);
           #endif
@@ -54,6 +56,8 @@ export class Fx {
         gl_FragColor=vec4(vec3(0.42,0.42,0.50)*a*vA,1.0);
         #elif defined(RIVER)
         gl_FragColor=vec4((vec3(0.20,0.27,0.36)+vec3(1.0,0.84,0.60)*(0.5+7.0*pow(s,6.0)))*a*vA,1.0);
+        #elif defined(FEST)
+        gl_FragColor=vec4(vec3(0.10,0.12,0.13)*a*vA,1.0);
         #else
         gl_FragColor=vec4((vec3(0.35,0.42,0.6)+vec3(1.0,0.6,0.3)*(0.8+9.0*pow(s,6.0)))*a*vA,1.0);
         #endif

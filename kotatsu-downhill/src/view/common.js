@@ -10,6 +10,8 @@ export const TSUN = new THREE.Vector3(Math.sin(0.33) * Math.cos(0.10), Math.sin(
 export const CEIL = new THREE.Vector3(0.28, 1, 0.42).normalize();
 // 川は冬の朝。日は、進む先のやや左から低く差す
 export const RSUN = new THREE.Vector3(Math.sin(-0.47) * Math.cos(0.285), Math.sin(0.285), -Math.cos(-0.47) * Math.cos(0.285)).normalize();
+// 海辺の坂は、蒸し暑い夏の夜。おぼろ月が、沖のやや右に低く出ている
+export const MOON = new THREE.Vector3(Math.sin(0.17) * Math.cos(0.225), Math.sin(0.225), -Math.cos(0.17) * Math.cos(0.225)).normalize();
 export const U = {
   uLamp: { value: new THREE.Vector3() },                       // こたつの所にとどく、街の明かり
   uLight: { value: null }, uLightRect: { value: new THREE.Vector4(-80, 60, 150, 910) }, // 街の明かりを地面に焼いた地図: x0, z0(手前), 幅, 奥行き
@@ -21,10 +23,11 @@ export const U = {
   uBakeRect: { value: new THREE.Vector4(-95, 90, 200, 1140) }, // x0, z0(手前), 幅, 奥行き
   uKPos: { value: new THREE.Vector3() }, uKRight: { value: new THREE.Vector2(1, 0) },
   uSparkle: { value: 1 },
+  uLight2: { value: null }, uLit: { value: null }, uFlash: { value: 0 }, // 海辺の坂: 提灯の明かりの地図、距離ごとの灯りぐあい、花火の照り返し
 };
 export const v3 = (v) => `vec3(${v.x.toFixed(5)},${v.y.toFixed(5)},${v.z.toFixed(5)})`;
 
-// こたつ・人・雪けむりは全コースで使い回す。街なら TOWN、百貨店なら STORE、川なら RIVER を材質に立てて、光の向きと色を切り替える
+// こたつ・人・雪けむりは全コースで使い回す。街なら TOWN、百貨店なら STORE、川なら RIVER、海辺の坂なら FEST を材質に立てて、光の向きと色を切り替える
 export const LIGHT = `
 #ifndef SUN_DIR
 #ifdef TOWN
@@ -36,13 +39,16 @@ export const LIGHT = `
 #elif defined(RIVER)
 #define SUN_DIR ${v3(RSUN)}
 #define SUN_RGB vec3(1.0,0.80,0.56)
+#elif defined(FEST)
+#define SUN_DIR ${v3(MOON)}
+#define SUN_RGB vec3(0.40,0.50,0.60)
 #else
 #define SUN_DIR ${v3(SUN)}
 #define SUN_RGB ${v3(new THREE.Vector3(SUN_COL.r, SUN_COL.g, SUN_COL.b))}
 #endif
 #endif
 `;
-const FLAG = { town: 'TOWN', depart: 'STORE', river: 'RIVER' };
+const FLAG = { town: 'TOWN', depart: 'STORE', river: 'RIVER', fest: 'FEST' };
 export const setPlace = (root, id) => root.traverse((o) => { for (const m of o.material ? [].concat(o.material) : []) { const f = FLAG[id], h = Object.values(FLAG).find((x) => m.defines?.[x]); if (h === f) continue; m.defines = { ...(m.defines || {}) }; if (h) delete m.defines[h]; if (f) m.defines[f] = 1; m.needsUpdate = true; } });
 
 // 空気のかすみ: 太陽の方向ほど金色に、反対側ほど青く
@@ -73,6 +79,17 @@ vec3 applyAir(vec3 col, vec3 vp, mat4 vm, float dens){
   float dist = length(vp); vec3 dir = (vec4(vp/dist,0.0)*vm).xyz; float s = max(dot(dir, SUN_DIR), 0.0);
   float f = 1.0-exp(-pow(dist*dens*(1.0+0.8*pow(s,6.0)),1.05));
   return mix(col, airColor(dir), f*0.94);
+}
+#elif defined(FEST)
+vec3 airColor(vec3 dir){ // 湿った夜気: 月の方は白くぼやけ、足もとは青緑
+  float s = max(dot(dir, SUN_DIR), 0.0);
+  vec3 c = mix(vec3(0.020,0.037,0.062), vec3(0.052,0.080,0.108), smoothstep(-0.3,1.0,s));
+  c += vec3(0.30,0.33,0.32)*0.34*pow(s,14.0);
+  return c*(1.0-0.35*smoothstep(0.0,0.5,dir.y));
+}
+vec3 applyAir(vec3 col, vec3 vp, mat4 vm, float dens){
+  float dist = length(vp); vec3 dir = (vec4(vp/dist,0.0)*vm).xyz;
+  return mix(col, airColor(dir), (1.0-exp(-pow(dist*dens,1.12)))*0.92);
 }
 #else
 vec3 airColor(vec3 dir){
@@ -127,7 +144,7 @@ export function dyn(mat, { rim = 0.5, wrap = 0.0, extra = null, tint = null } = 
         float back = saturate(dot(-V,Ls)*0.6+0.4);
         totalEmissiveRadiance += SUN_RGB*fr*back*saturate(dot(normal,Ls)*0.7+0.5)*uSunVis*${rim.toFixed(2)}*(0.25+${col});
         ${wrap > 0 ? `totalEmissiveRadiance += ${col}*vec3(1.0,0.55,0.25)*saturate((dot(normal,Ls)+0.55)/1.55)*uSunVis*${wrap.toFixed(2)};` : ''}
-        #if defined(TOWN) || defined(STORE)
+        #if defined(TOWN) || defined(STORE) || defined(FEST)
         totalEmissiveRadiance += ${col}*uLamp*(0.55+0.45*(vec4(normal,0.0)*viewMatrix).y);
         #endif
       }\n` + (extra?.fEmis || ''),

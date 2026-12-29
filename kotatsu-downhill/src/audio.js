@@ -75,6 +75,40 @@ export class Sound {
     if (now > this.birdT) { this.birdT = now + 2.6 + Math.random() * 5; if (!cave && fall < 0.4 && rp < 0.5) this.bird(); } if (now > this.crkT) { this.crkT = now + (cave ? 1.6 : 4) + Math.random() * 4; if (wet && (ice > 0.5 || cave || lake)) this.creak(0.5 + 0.5 * cave); }
     if (wet && !cave && !lake && now > this.dripT) { this.dripT = now + 0.05 + Math.random() * 0.22; const f = 380 + Math.random() * 620; this.tone('sine', f, f * (1.25 + Math.random() * 0.5), 0.05 + Math.random() * 0.06, 0.012 + 0.012 * Math.random()); }
   }
+  // 夏の夜の海辺: 寄せて返す波（雑音の大きさと高さを、うねりで動かす）、虫の声、石だたみと板張りを擦る音、浅瀬を切る音
+  shore() {
+    const x = this.x, mk = (buf, L, am = 0, f = 0) => { const s = x.createBufferSource(), a = x.createGain(), g = x.createGain(); s.buffer = buf; s.loop = true; s.loopEnd = 3 - 4000 / x.sampleRate; let p = s; const fs = L.map(([t, q, k]) => { const n = x.createBiquadFilter(); n.type = t; n.frequency.value = q; n.Q.value = k; p.connect(n); p = n; return n.frequency; }); a.gain.value = 1 - am * 0.5; g.gain.value = 0; p.connect(a); a.connect(g); g.connect(this.out); let o = null; if (am) { o = x.createOscillator(); const d = x.createGain(); o.type = 'triangle'; o.frequency.value = f; d.gain.value = am * 0.5; o.connect(d); d.connect(a.gain); o.start(); } s.start(0, Math.random() * 2); return { g: g.gain, f: fs, am: o?.frequency, node: g }; };
+    this.swell = mk(this.bb, [['lowpass', 420, 0.4]]); this.surf = mk(this.nb, [['lowpass', 900, 0.3], ['highpass', 160, 0.3]]); this.foam = mk(this.nb, [['highpass', 2600, 0.3], ['lowpass', 9000, 0.3]]); this.surf.node.connect(this.rev);
+    this.pave = mk(this.nb, [['bandpass', 430, 0.7]], 0.8, 8); this.sandy = mk(this.nb, [['bandpass', 2300, 0.6]], 0.45, 8); this.plank = mk(this.bb, [['bandpass', 210, 1.1]], 0.85, 12); this.wade = mk(this.nb, [['bandpass', 1050, 0.55]], 0.35, 6.3); this.voices = mk(this.nb, [['bandpass', 520, 1.1], ['bandpass', 760, 0.9]], 0.3, 0.7); this.voices.node.connect(this.rev);
+    this.bugs = [[4180, 31, 0.9], [3420, 23, 1.7], [4700, 43, 2.6]].map(([f, a, p]) => { const o = x.createOscillator(), m = x.createGain(), l = x.createOscillator(), d = x.createGain(), g = x.createGain(); o.frequency.value = f; l.frequency.value = a; m.gain.value = 0.5; d.gain.value = 0.5; g.gain.value = 0; l.connect(d); d.connect(m.gain); o.connect(m); m.connect(g); g.connect(this.out); g.connect(this.rev); o.start(); l.start(); return { g: g.gain, p }; });
+  }
+  updateFest(sim, s, gr, dk, sl, br, gust) {
+    if (!this.swell) this.shore(); const S = this.set.bind(this); if (!this.fest) { for (const k of ['swell', 'surf', 'foam', 'pave', 'sandy', 'plank', 'wade', 'voices']) S(this[k].g, 0, 0.1); for (const b of this.bugs) S(b.g, 0, 0.1); this.fc = null; return; }
+    this.fc = sim.c; const t = this.x.currentTime, d = -sim.p[2], q = (a, b) => Math.max(0, Math.min(1, (d - a) / (b - a))); this.fp = sim.p; const wet = sim.wet > 0.5 ? 1 : 0, deck = q(326, 328) * (1 - q(340, 342)) + q(691, 693) * (1 - q(770, 772)), near = 0.16 + 0.24 * q(0, 560) + 0.60 * q(560, 700) - 0.35 * q(740, 850);
+    // 波ひとつ: 盛り上がり、くずれ、砂の上を引いていく。二つのうねりが、すこしずれて重なる
+    let a = 0, b = 0; for (const [T, o, k] of [[8.7, 0, 1], [12.1, 5.2, 0.72]]) { const u = ((t + o) % T) / T, up = Math.min(1, u / 0.30), dn = Math.max(0, (u - 0.30) / 0.70); a = Math.max(a, k * (u < 0.30 ? up * up : Math.exp(-dn * 5.5))); b = Math.max(b, k * (u < 0.27 ? 0 : Math.min(1, (u - 0.27) / 0.06) * Math.exp(-Math.max(0, u - 0.33) * 6.0))); }
+    S(this.swell.g, dk * near * (0.30 + 0.34 * a), 0.2); S(this.surf.g, dk * near * (0.030 + 0.20 * a), 0.12); S(this.surf.f[0], 420 + 1500 * a * (0.4 + 0.6 * near), 0.15); S(this.foam.g, dk * (near * near) * (0.006 + 0.085 * b), 0.15); S(this.foam.f[0], 3600 - 1500 * b, 0.2);
+    const wood = (1 - q(150, 214)) + 0.45 * q(560, 590) * (1 - q(676, 700)) + 0.12; this.bugs.forEach((g, i) => S(g.g, dk * wood * (1 - 0.6 * s) * 0.0085 * Math.max(0, Math.sin(t * 0.9 / g.p + i * 2)) ** 0.5, 0.10)); S(this.voices.g, dk * 0.016 * q(190, 240) * (1 - 0.6 * q(540, 580)) * (1 - q(640, 690)), 0.3);
+    const st = sim.rum > 0.5 ? 0.4 : 1, dry = gr * dk * (1 - wet); S(this.pave.g, dry * (1 - deck) * st * Math.min(1, s * 1.5) * 0.28, 0.04); S(this.pave.f[0], 320 + 260 * s); S(this.pave.am, 5 + sim.speed / 0.62); S(this.sandy.g, dry * (1 - 0.6 * deck) * (s * 0.045 + br * s * 0.10), 0.04); S(this.sandy.am, 4 + sim.speed / 0.9); S(this.plank.g, dry * deck * Math.min(1, s * 1.6) * 1.05, 0.03); S(this.plank.f[0], 170 + 150 * s); S(this.plank.am, 4 + sim.speed / 0.94);
+    S(this.wade.g, dk * gr * wet * (s * 0.42 + sl * s * 0.38 + br * s * 0.30), 0.035); S(this.wade.f[0], 760 + 720 * s + 300 * sl); S(this.snow.g, dk * gr * (s * 0.024 + sl * s * 0.05 + br * s * 0.05) * (wet ? 0.6 : 1), 0.03); S(this.carve.g, gr * (wet ? 0.05 : 1) * (sl * s * 0.36 + br * s * 0.30), 0.04); S(this.rum.g, gr * s * (wet ? 0.40 : 0.72), 0.03); S(this.wind.g, (0.05 + 0.03 * gust + s * s * 0.44 + (sim.air ? 0.10 : 0)) * dk); S(this.whis.g, 0.003 + s * s * 0.040 + (sim.air ? 0.016 : 0));
+  }
+  // 太鼓。胴の低い音と、皮の短い音
+  taiko(v, at = 0) { this.tone('sine', 104, 56, 0.62, 0.42 * v, at, 1); this.tone('sine', 196, 128, 0.16, 0.13 * v, at); this.noise('lowpass', 520, 0.6, 0.09, 0.30 * v, at, 180, 1); }
+  // 海辺の坂だけの、できごとの音
+  festEvent(e, v) {
+    const p = this.fp, wet = p && this.fc?.wet(p[0], -p[2]) > 0.5; switch (e.type) {
+      case 'land': case 'plop': if (!wet) return false; this.wetN = 1; this.riverEvent(e, v); this.wetN = -1; return true;
+      case 'hit': { const k = Math.min(1, v / 12); if (e.what === 'tank') { this.tone('sine', 176, 118, 0.20, 0.42 * k + 0.08); this.tone('triangle', 395, 330, 0.10, 0.20 * k + 0.05, 0, 1); this.noise('bandpass', 620, 2.2, 0.13, 0.42 * k + 0.05, 0, 420, 1); for (let i = 1; i < 4; i++) this.tone('sine', 205 + 22 * i, 150, 0.09, (0.12 * k + 0.02) / i, 0.10 + 0.13 * i, 1); return true; }
+        if (e.what === 'case') for (let i = 0; i < 11; i++) this.tink(0.035 * k + 0.008, 0.01 + Math.random() * 0.42); if (e.what === 'yagura') this.taiko(0.5 + 0.5 * k, 0.03); if (e.what === 'stall' || e.what === 'cart') for (let i = 0; i < 6; i++) this.tone('triangle', 420 + Math.random() * 520, 380, 0.06, 0.07 * k + 0.01, 0.04 + Math.random() * 0.35, 1); return false; }
+      case 'pole': for (let i = 0; i < 3; i++) this.noise('bandpass', 2100, 1.2, 0.05, 0.10, 0.04 + i * 0.07, 1400); return false;
+      case 'lamp': { const f = [1567.98, 1760, 2093, 2349.32, 2637.02][(e.n * 2) % 5]; this.tone('sine', f, f, 1.7, 0.030, 0.04, 1); this.tone('sine', f * 2.71, f * 2.70, 0.5, 0.008, 0.04, 1); this.tone('sine', f / 4, f / 4, 0.8, 0.026, 0, 1); return true; } // 風鈴がひとつ
+      case 'wave': for (let i = 0; i < 11; i++) this.noise('bandpass', 420 + 45 * i, 0.9, 0.12, 0.15 * Math.exp(-i * 0.16), i * 0.085, 900 + 60 * i, 1); return true; // 提灯の灯が、順に遠くへともっていく（絵の波と同じ速さ）
+      case 'taiko': this.taiko(v); return true;
+      case 'up': this.tone('sine', 620, 1280, 1.55, 0.012, 0, 1); this.noise('bandpass', 1500, 3, 1.5, 0.03, 0, 2600, 1); return true;
+      case 'bang': this.tone('sine', 74, 28, 1.5, 0.55, 0, 1); this.noise('lowpass', 420, 0.5, 1.3, 0.60, 0, 90, 1); for (let i = 0; i < 26; i++) this.noise('bandpass', 2600 + Math.random() * 2200, 1.4, 0.03, 0.035 * (0.4 + Math.random()), 0.9 + Math.random() * 1.7, 2000, 1); return true;
+      case 'finish': [[0, 523.25], [0.9, 659.25], [1.8, 783.99]].forEach(([a, f]) => { this.tone('sine', f * 2, f * 2, 1.8, 0.020, a, 1); this.tone('sine', f * 5.42, f * 5.40, 0.5, 0.005, a, 1); }); return false;
+    } return false;
+  }
   tink(v, at = 0) { const f = 1900 + Math.random() * 2300; this.tone('sine', f, f * 0.998, 0.10 + Math.random() * 0.16, v, at, 1); this.tone('sine', f * 2.63, f * 2.62, 0.05, v * 0.35, at); }
   mute(m) { this.on = !m; if (this.out) this.out.gain.setTargetAtTime(m ? 0 : 1.25, this.x.currentTime, 0.05); }
   set(p, v, t = 0.07) { p.setTargetAtTime(v, this.x.currentTime, t); }
@@ -87,6 +121,7 @@ export class Sound {
     if (this.town || this.cob) this.updateTown(sim, s, gr, dk); if (this.town) { this.set(this.snow.g, dk * gr * (s * 0.030 + sl * s * 0.06 + br * s * 0.05), 0.03); this.set(this.wind.g, (0.06 + 0.03 * gust + s * s * 0.46 + (sim.air ? 0.10 : 0)) * dk); }
     if (this.shop || this.pa) this.updateStore(sim, s, gr, dk, sl, br);
     if (this.river || this.brook) this.updateRiver(sim, s, gr, dk, sl, br, gust); this.wetN = this.river && -sim.p[2] > 25 ? 1 - (sim.ice || 0) : -1;
+    if (this.fest || this.swell) this.updateFest(sim, s, gr, dk, sl, br, gust);
     this.set(this.cloth.g, s * s * 0.75 * (1 + 0.5 * Math.min(1, Math.abs(sim.flipV) / 6)) + (sim.air ? 0.12 : 0)); this.set(this.lfo.frequency, 6 + 9 * s);
   }
   tone(type, f0, f1, dur, vol, at = 0, rev = 0) { const x = this.x, t = x.currentTime + at, o = x.createOscillator(), g = x.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.006, dur * 0.2)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(this.out); if (rev) g.connect(this.rev); o.start(t); o.stop(t + dur + 0.02); }
@@ -120,7 +155,7 @@ export class Sound {
   }
   beep(last) { if (!this.x) return; this.tone('sine', last ? 1320 : 880, last ? 1320 : 880, last ? 0.55 : 0.13, 0.16, 0, 1); this.tone('sine', last ? 2640 : 1760, last ? 2640 : 1760, last ? 0.4 : 0.1, 0.03, 0, 1); }
   event(e) {
-    if (!this.x) return; const v = e.v || 0; if (this.river && this.riverEvent(e, v)) return;
+    if (!this.x) return; const v = e.v || 0; if (this.river && this.riverEvent(e, v) || this.fest && this.festEvent(e, v)) return;
     switch (e.type) {
       case 'land': { const k = Math.min(1, v / 9); this.tone('sine', 105, 38, 0.32, 0.55 * k); this.noise('lowpass', 900, 0.4, 0.42, 0.55 * k, 0, 200); this.tone('triangle', 210, 150, 0.09, 0.16 * k, 0.01); for (let i = 0; i < 3; i++) this.tone('triangle', 620 + 130 * i, 560 + 120 * i, 0.05, 0.05 * k, 0.03 + i * 0.045); break; }
       case 'hit': { const k = Math.min(1, v / 12); this.tone('sine', 150, 48, 0.28, 0.65 * k); this.noise('bandpass', e.what === 'rock' ? 1500 : 600, 0.8, 0.25, 0.7 * k, 0, 240, 1); this.tone('triangle', 330, 240, 0.12, 0.28 * k, 0, 1); this.noise('highpass', 1800, 0.3, 0.7, 0.16 * k, 0.06, 900); if (this.shop && e.what === 'wagon') for (let i = 0; i < 7; i++) this.tink(0.03 * k + 0.01, 0.03 + i * 0.05); break; }
